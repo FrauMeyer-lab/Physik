@@ -59,3 +59,82 @@ table { width: 100%; border-collapse: collapse; text-align: left; }
 th, td { padding: .5rem; border-bottom: 1px solid var(--line); }
 code { overflow-wrap: anywhere; }
 @media (max-width: 720px) { .columns { grid-template-columns: 1fr; } }
+
+.subject, .page-link { color: var(--green); font-weight: 750; text-underline-offset: .2em; }
+.subject { text-decoration: none; }
+.page-link { display: inline-block; }
+.portal-grid, .fund-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr)); gap: .85rem; }
+.portal-card { display: flex; flex-direction: column; min-height: 12rem; margin: 0; }
+.portal-card .page-link { margin-top: auto; }
+.portal-market { background: #f7eade; border-color: #dbb8a2; }
+.lesson-reader { margin-top: .75rem; }
+.lesson-reader summary { font-weight: 650; cursor: pointer; }
+.lesson-reader iframe { display: block; width: 100%; height: min(74vh, 770px); border: 1px solid var(--line); margin-top: .65rem; border-radius: .55rem; }
+.fund-tile { margin: .55rem 0; padding: 1rem; background: var(--wash); border-radius: .85rem; }
+.fund-progress { margin-bottom: .6rem; }
+.fund-complete { color: #15583b; font-weight: 750; }
+.market {
+  min-height: 420px;
+  aspect-ratio: 3 / 2;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  overflow: hidden;
+  margin-bottom: 1.2rem;
+  border: 1px solid #b38568;
+  border-radius: 1.15rem;
+  background: #eee1cb url("/marktstand.webp") center / cover no-repeat;
+}
+.market-counter {
+  align-self: end;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(.45rem, 1.2vw, 1rem);
+  padding: 0 6.25% 7.5%;
+}
+.market-item {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  grid-template-rows: 1fr auto auto;
+  gap: .35rem;
+  background: #fffaec35;
+  color: #39291e;
+  padding: .6rem .25rem;
+  border: 1px solid transparent;
+  border-radius: .8rem;
+  transition: transform 150ms ease, background 150ms ease;
+}
+.market-item:hover, .market-item:focus-visible { transform: translateY(-4px); background: #fffaf0e8; }
+.market-label { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(.74rem, 1.4vw, 1.02rem); line-height: 1.2; background: #fff8e8ed; border-radius: .26rem; padding: .18rem .3rem; }
+.shop-icon { position: relative; font-size: clamp(2.2rem, 6vw, 4.3rem); line-height: 1.26; filter: drop-shadow(0 3px 1px #7f513436); }
+.icon-stundenplus { color: #27604b; font-size: clamp(3rem, 7vw, 5.2rem); font-family: Georgia, serif; line-height: 1; }
+.icon-hausaufgabenjoker { min-width: 3.65rem; min-height: 3.65rem; display: grid; place-items: center; }
+.ha-paper {
+  display: block;
+  width: 2.7rem;
+  height: 3.4rem;
+  transform: rotate(-8deg);
+  background: #fff3ce;
+  border: 1px solid #ac8d59;
+  border-radius: .22rem;
+  padding-top: .25rem;
+  font: 800 1rem Georgia, serif;
+}
+.ha-writing {
+  display: block;
+  height: 1.15rem;
+  margin: .23rem .37rem 0;
+  background: repeating-linear-gradient(5deg, #8b7859 0 1px, transparent 2px 5px);
+}
+.ha-pencil { position: absolute; bottom: -.13rem; right: -.18rem; font-size: 1.55rem; line-height: 1; }
+.price-tag { background: #f3d9a8; border: 1px solid #996f40; border-radius: .27rem; padding: .12rem .35rem; font-size: .8rem; white-space: nowrap; }
+.shop-dialog { width: min(28rem, calc(100% - 2rem)); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; color: var(--ink); }
+.shop-dialog::backdrop { background: #15241d8a; }
+.shop-dialog button { margin: .55rem .4rem 0 0; }
+@media (max-width: 650px) {
+  .market { aspect-ratio: auto; min-height: 0; background-size: 100% auto; background-position: center top; background-color: #d3a56e; }
+  .market-counter { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 47%; padding: 0 .7rem 1rem; }
+  .market-label { font-size: .78rem; }
+}

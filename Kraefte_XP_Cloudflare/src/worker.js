@@ -1,13 +1,19 @@
-import workbook from "./aufgaben.json";
+import { tasks } from "./checks.js";
 
-const tasks = workbook.aufgaben;
 const taskById = new Map(tasks.map(task => [task.id, task]));
 const rewards = [
   { id: "stundenplus", label: "Stundenplus", cost: 40,
     description: "Bitte Frau Meyer um ein Plus für eine Unterrichtsstunde." },
   { id: "hausaufgabenjoker", label: "Hausaufgabenjoker", cost: 65,
-    description: "Bitte Frau Meyer darum, einmal eine vereinbarte Hausaufgabe auszulassen." }
+    description: "Bitte Frau Meyer darum, einmal eine vereinbarte Hausaufgabe auszulassen." },
+  { id: "partnerwahl", label: "Freie Partnerwahl", cost: 50,
+    description: "Bitte Frau Meyer darum, bei einer passenden Partnerarbeit selbst zu wählen." }
 ];
+const fundOptions = [
+  { id: "kuchen", label: "Kuchen für die Klasse", target: 21000 },
+  { id: "suessigkeiten", label: "Süßigkeiten für die Klasse", target: 10000 }
+];
+const pagesOrigin = "https://fraumeyer-lab.github.io";
 const hintFactors = [100, 70, 40];
 const sessionAge = 8 * 60 * 60;
 const codePattern = /^[\x21-\x7e]{22,128}$/;
@@ -16,7 +22,8 @@ const unauthorized = "Bitte melde dich mit deinem persönlichen Code an.";
 const totalsSql = `
   SELECT
     COALESCE((SELECT SUM(earned) FROM progress WHERE account_id = ?1), 0) AS earned,
-    COALESCE((SELECT SUM(cost) FROM redemptions WHERE account_id = ?1 AND status <> 'rejected'), 0) AS spent
+    COALESCE((SELECT SUM(cost) FROM redemptions WHERE account_id = ?1 AND status <> 'rejected'), 0) +
+    COALESCE((SELECT SUM(amount) FROM donations WHERE account_id = ?1), 0) AS spent
 `;
 
 class Problem extends Error {
@@ -46,7 +53,7 @@ function sessionCookie(url, token, age) {
   const name = secure ? "__Host-xp_session" : "xp_local_session";
   return {
     name,
-    header: `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? "; Secure" : ""}`
+    header: `${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secure ? "; Secure" : ""}`
   };
 }
 
@@ -130,23 +137,36 @@ function possibleXp(task, state) {
 }
 
 function taskView(task, state = { hints: 0, revealed: 0, solved: 0, earned: 0 }) {
-  const { id, titel, frage, auswahl, xp } = task;
-  return { id, titel, frage, auswahl, xp, hints: task.hilfen.slice(0, state.hints),
+  const { id, book, titel, frage, auswahl, xp } = task;
+  return { id, book, titel, frage, auswahl, xp, hints: task.hilfen.slice(0, state.hints),
     solution: state.revealed || state.solved ? task.loesung : null,
     solved: Boolean(state.solved), earned: state.earned, possible: possibleXp(task, state) };
 }
 
+function classKey(name) {
+  return name.trim().normalize("NFC").toLocaleLowerCase("de");
+}
+
+function classFunds(rows, key) {
+  return fundOptions.map(fund => ({
+    ...fund, raised: rows.find(row => row.class_key === key && row.fund_id === fund.id)?.raised ?? 0
+  }));
+}
+
 async function snapshot(db, account) {
   if (account.role === "teacher") {
-    const [accounts, requests] = await db.batch([
+    const [accounts, requests, donations] = await db.batch([
       db.prepare(`
         SELECT a.id, a.name, a.class_name,
-          COALESCE(p.earned, 0) AS earned, COALESCE(p.earned, 0) - COALESCE(r.spent, 0) AS balance
+          COALESCE(p.earned, 0) AS earned,
+          COALESCE(p.earned, 0) - COALESCE(r.spent, 0) - COALESCE(d.spent, 0) AS balance
         FROM accounts a
         LEFT JOIN (SELECT account_id, SUM(earned) AS earned FROM progress GROUP BY account_id) p
           ON p.account_id = a.id
         LEFT JOIN (SELECT account_id, SUM(cost) AS spent FROM redemptions WHERE status <> 'rejected'
                    GROUP BY account_id) r ON r.account_id = a.id
+        LEFT JOIN (SELECT account_id, SUM(amount) AS spent FROM donations GROUP BY account_id) d
+          ON d.account_id = a.id
         WHERE a.role = 'student'
         ORDER BY a.class_name, a.name
       `),
@@ -154,24 +174,55 @@ async function snapshot(db, account) {
         SELECT r.id, r.label, r.cost, r.status, a.name, a.class_name
         FROM redemptions r JOIN accounts a ON a.id = r.account_id
         ORDER BY r.status <> 'pending', r.id DESC
-      `)
+      `),
+      db.prepare("SELECT class_key, fund_id, SUM(amount) AS raised FROM donations GROUP BY class_key, fund_id")
     ]);
-    return { role: "teacher", students: accounts.results, requests: requests.results };
+    const classes = new Map(accounts.results.map(student => [classKey(student.class_name), student.class_name]));
+    const fundsByClass = [...classes].map(([key, name]) => ({ name, funds: classFunds(donations.results, key) }));
+    return { role: "teacher", students: accounts.results, requests: requests.results, fundsByClass };
   }
 
-  const [scores, progress, requests] = await db.batch([
+  const key = classKey(account.class_name);
+  const [scores, progress, requests, donations] = await db.batch([
     db.prepare(totalsSql).bind(account.id),
     db.prepare("SELECT task_id, hints, revealed, solved, earned FROM progress WHERE account_id = ?").bind(account.id),
     db.prepare(`
       SELECT id, reward_id, label, cost, status
       FROM redemptions WHERE account_id = ? ORDER BY id DESC
-    `).bind(account.id)
+    `).bind(account.id),
+    db.prepare(`
+      SELECT class_key, fund_id, SUM(amount) AS raised FROM donations WHERE class_key = ? GROUP BY fund_id
+    `).bind(key)
   ]);
   const { earned, spent } = scores.results[0];
   const states = new Map(progress.results.map(row => [row.task_id, row]));
   return { role: "student", name: account.name, class_name: account.class_name, earned,
-    balance: earned - spent, requests: requests.results, rewards,
+    balance: earned - spent, requests: requests.results, rewards, funds: classFunds(donations.results, key),
     tasks: tasks.map(task => taskView(task, states.get(task.id))) };
+}
+
+async function donate(db, account, body) {
+  const fund = fundOptions.find(item => item.id === body.fund);
+  if (!fund || !Number.isSafeInteger(body.amount) || body.amount < 1 || body.amount > fund.target ||
+      typeof body.reference !== "string" || !/^[0-9a-f-]{36}$/.test(body.reference)) {
+    throw new Problem(400, "Gib einen ganzen XP-Betrag für einen Klassentopf ein.");
+  }
+  const result = await db.prepare(`
+    INSERT INTO donations (account_id, class_key, fund_id, amount, reference)
+    SELECT ?1, ?2, ?3, ?4, ?5 FROM (${totalsSql})
+    WHERE earned - spent >= ?4 AND ?4 <= ?6 - COALESCE((
+      SELECT SUM(amount) FROM donations WHERE class_key = ?2 AND fund_id = ?3
+    ), 0)
+    ON CONFLICT (account_id, reference) DO NOTHING
+  `).bind(account.id, classKey(account.class_name), fund.id, body.amount, body.reference, fund.target).run();
+  if (!result.meta.changes) {
+    const existing = await db.prepare(`
+      SELECT fund_id, amount FROM donations WHERE account_id = ? AND reference = ?
+    `).bind(account.id, body.reference).first();
+    if (existing?.fund_id === fund.id && existing.amount === body.amount) return "Deine Spende ist bereits verbucht.";
+    throw new Problem(409, "Prüfe dein verfügbares Guthaben und den Restbetrag im Klassentopf.");
+  }
+  return `${body.amount.toLocaleString("de-DE")} XP gespendet. Danke!`;
 }
 
 async function taskAction(db, id, body) {
@@ -294,6 +345,7 @@ async function mutate(db, account, path, body) {
   } else {
     if (path === "/api/task") return { message: await taskAction(db, account.id, body) };
     if (path === "/api/redeem") return { message: await redeem(db, account.id, body) };
+    if (path === "/api/donate") return { message: await donate(db, account, body) };
   }
   throw new Problem(403, "Für diese Aktion fehlt die Berechtigung.");
 }
@@ -329,7 +381,7 @@ async function readBody(request, url) {
 
 function secured(response, { api = false, cookie } = {}) {
   const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
+  headers.set("Content-Security-Policy", `default-src 'self'; frame-src ${pagesOrigin}; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`);
   headers.set("Referrer-Policy", "no-referrer");
   headers.set("X-Content-Type-Options", "nosniff");
   if (api) headers.set("Cache-Control", "no-store");
@@ -341,7 +393,41 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    if (!path.startsWith("/api/")) return secured(await env.ASSETS.fetch(request));
+    if (path === "/start" && request.method === "POST") {
+      if (request.headers.get("Origin") !== pagesOrigin ||
+          request.headers.get("Content-Type")?.split(";")[0] !== "application/x-www-form-urlencoded") {
+        return secured(new Response("Öffne die Anmeldung über die Physik-Startseite.", { status: 403 }));
+      }
+      const redirect = (target, cookie) => secured(new Response(null, {
+        status: 303, headers: { Location: new URL(target, url).href }
+      }), { api: true, cookie });
+      try {
+        const reader = request.body?.getReader();
+        let body = "";
+        const decoder = new TextDecoder();
+        if (reader) {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            body += decoder.decode(value, { stream: true });
+            if (body.length > 1024) {
+              await reader.cancel();
+              throw new Problem(413, "Die Eingabe ist zu groß.");
+            }
+          }
+          body += decoder.decode();
+        }
+        const { cookie } = await signIn(request, url, env, { code: new URLSearchParams(body).get("code") });
+        return redirect("/portal", cookie);
+      } catch (error) {
+        return redirect(error instanceof Problem && error.status < 500 ? "/portal?login=invalid" : "/portal?login=unavailable");
+      }
+    }
+    if (!path.startsWith("/api/")) {
+      const shell = ["/portal", "/shop", "/lesson"].includes(path) ?
+        new Request(new URL("/", url), request) : request;
+      return secured(await env.ASSETS.fetch(shell));
+    }
     try {
       if (path === "/api/state" && request.method === "GET") {
         const account = await accountFor(request, url, env);

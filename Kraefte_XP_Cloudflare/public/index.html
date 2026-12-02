@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kräfte · Physik 7</title>
+  <title>Physik lernen · XP-Konto</title>
   <link rel="stylesheet" href="/style.css">
-  <script defer src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="shell header-layout">
-      <span class="subject">Physik <span>Klasse 7</span></span>
+      <a class="subject" href="/portal">Physik lernen</a>
       <button id="logout" type="button" class="quiet" hidden>Abmelden</button>
     </div>
   </header>
   <main class="shell">
     <section class="intro">
-      <h1>Kräfte</h1>
+      <h1 id="page-title">Physik lernen</h1>
       <p id="subtitle">Löse Aufgaben, sammle XP und löse sie für Prämien ein.</p>
     </section>
     <p id="message" role="status" aria-live="polite"></p>
@@ -28,6 +28,7 @@
         <button>Anmelden</button>
       </div>
       <p class="muted">Deinen Code bekommst du von Frau Meyer. Mit demselben Code öffnest du deinen gespeicherten Fortschritt.</p>
+      <a class="page-link" href="https://fraumeyer-lab.github.io/Physik/?ohne-xp=1">Weiter ohne XP sammeln</a>
     </form>
     <div id="view"></div>
   </main>

@@ -1,8 +1,16 @@
+import { books, physikUrl } from "./catalog.js";
+
 const view = document.querySelector("#view");
 const login = document.querySelector("#login");
 const logout = document.querySelector("#logout");
 const message = document.querySelector("#message");
 const subtitle = document.querySelector("#subtitle");
+const title = document.querySelector("#page-title");
+const parameters = new URLSearchParams(location.search);
+const page = location.pathname;
+const selectedBook = books.find(book => book.id === parameters.get("book"));
+const format = new Intl.NumberFormat("de-DE");
+const xp = value => format.format(value) + " XP";
 let busy = false;
 
 const statuses = {
@@ -22,6 +30,12 @@ function element(tag, value = "", className) {
 function section(title, className = "panel") {
   const node = element("section", "", className);
   node.append(element("h2", title));
+  return node;
+}
+
+function link(label, href, className) {
+  const node = element("a", label, className);
+  node.href = href;
   return node;
 }
 
@@ -133,54 +147,189 @@ function taskCard(task) {
   return card;
 }
 
-function studentView(state) {
-  const columns = element("div", "", "columns");
-  const learning = section("Aufgaben", "");
-  const done = state.tasks.filter(task => task.solved).length;
-  const progress = element("progress", "", "progress");
-  progress.max = state.tasks.length;
-  progress.value = done;
-  progress.setAttribute("aria-label", "Gelöste Aufgaben");
-  learning.append(element("p", done + " von " + state.tasks.length + " Aufgaben gelöst"), progress);
-  learning.append(...state.tasks.map(taskCard));
-
-  const side = element("aside");
+function walletView(state) {
   const wallet = section("Dein XP-Konto");
   const metrics = element("div", "", "wallet");
   for (const [label, score] of [["Verdient", state.earned], ["Verfügbar", state.balance]]) {
     const item = element("div", label, "metric");
-    item.append(element("strong", score + " XP"));
+    item.append(element("strong", xp(score)));
     metrics.append(item);
   }
   wallet.append(metrics);
-  const shop = section("XP-Shop");
-  for (const reward of state.rewards) {
-    const item = element("article", "", "reward");
-    const active = state.requests.some(request => request.reward_id === reward.id &&
-      ["pending", "approved"].includes(request.status));
-    const label = active ? "Einlösung läuft" : state.balance < reward.cost ?
-      (reward.cost - state.balance) + " XP fehlen" : "Für " + reward.cost + " XP anfragen";
-    item.append(element("h3", reward.label + " · " + reward.cost + " XP"),
-      element("p", reward.description),
-      button(label, () => {
-        if (window.confirm(reward.cost + " XP für „" + reward.label + "“ reservieren?")) {
-          update("redeem", { reward: reward.id });
-        }
-      }, { disabled: active || state.balance < reward.cost }));
-    shop.append(item);
-  }
+  return wallet;
+}
+
+function historyView(state) {
   const history = section("Deine Einlösungen");
   if (!state.requests.length) history.append(element("p", "Du hast bisher keine Prämie angefragt.", "muted"));
   for (const request of state.requests) {
     const row = element("div", "", "request");
-    row.append(element("strong", request.label + " · " + request.cost + " XP"),
+    row.append(element("strong", request.label + " · " + xp(request.cost)),
       element("span", statuses[request.status], "muted"));
     history.append(row);
   }
   history.append(refreshButton());
-  side.append(wallet, shop, history);
-  columns.append(learning, side);
-  return columns;
+  return history;
+}
+
+function fundProgress(fund) {
+  const node = element("div", "", "fund-progress");
+  const bar = element("progress", "", "progress");
+  bar.max = fund.target;
+  bar.value = fund.raised;
+  bar.setAttribute("aria-label", fund.label);
+  node.append(element("strong", xp(fund.raised) + " von " + xp(fund.target)), bar);
+  if (fund.raised >= fund.target) node.append(element("p", "Ziel erreicht!", "fund-complete"));
+  return node;
+}
+
+function shopIcon(id) {
+  const icon = element("span", { stundenplus: "+", partnerwahl: "👥", kuchen: "🍰",
+    suessigkeiten: "🍭" }[id] || "", "shop-icon icon-" + id);
+  icon.setAttribute("aria-hidden", "true");
+  if (id === "hausaufgabenjoker") {
+    const note = element("span", "HA", "ha-paper");
+    note.append(element("i", "", "ha-writing"));
+    icon.append(note, element("span", "✏️", "ha-pencil"));
+  }
+  return icon;
+}
+
+function shopView(state) {
+  const box = element("div");
+  box.append(walletView(state));
+  const display = element("section", "", "market");
+  display.setAttribute("aria-label", "Marktstand");
+  const counter = element("div", "", "market-counter");
+  const items = [...state.rewards, ...state.funds];
+
+  const dialog = element("dialog", "", "shop-dialog");
+  dialog.setAttribute("aria-labelledby", "shop-dialog-title");
+  function showItem(item) {
+    const heading = element("h2", item.label);
+    heading.id = "shop-dialog-title";
+    const close = button("Schließen", () => dialog.close(), { quiet: true });
+    dialog.replaceChildren(heading);
+    if (item.target) {
+      dialog.append(fundProgress(item));
+      const max = Math.min(state.balance, item.target - item.raised);
+      if (max > 0) {
+        const form = element("form");
+        const input = element("input");
+        input.type = "number";
+        input.inputMode = "numeric";
+        input.min = 1;
+        input.max = max;
+        input.required = true;
+        const label = element("label", "Wie viele XP möchtest du spenden?");
+        label.append(element("br"), input);
+        const donate = button("XP spenden");
+        const reference = crypto.randomUUID();
+        form.append(label, element("small", "Du kannst bis zu " + xp(max) + " spenden."), donate, close);
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          donate.disabled = true;
+          run(async () => {
+            try {
+              const result = await api("donate", { fund: item.id, amount: input.valueAsNumber, reference });
+              dialog.close();
+              render(result.state);
+              notify(result.message);
+            } catch (error) {
+              dialog.append(element("p", error.message, "muted"));
+              donate.disabled = false;
+            }
+          });
+        });
+        dialog.append(form);
+      } else {
+        if (state.balance === 0 && item.raised < item.target) {
+          dialog.append(element("p", "Zum Spenden brauchst du verfügbare XP."));
+        }
+        dialog.append(close);
+      }
+    } else {
+      const active = state.requests.some(request => request.reward_id === item.id &&
+        ["pending", "approved"].includes(request.status));
+      const label = active ? "Einlösung läuft" : state.balance < item.cost
+        ? xp(item.cost - state.balance) + " fehlen" : "Für " + xp(item.cost) + " anfragen";
+      dialog.append(element("p", item.description),
+        button(label, () => { dialog.close(); update("redeem", { reward: item.id }); },
+          { disabled: active || state.balance < item.cost }), close);
+    }
+    dialog.showModal();
+  }
+  for (const item of items) {
+    const art = button("", () => showItem(item));
+    art.className = "market-item";
+    art.append(shopIcon(item.id), element("strong", item.label, "market-label"),
+      element("span", xp(item.cost || item.target), "price-tag"));
+    counter.append(art);
+  }
+  display.append(counter);
+
+  const funds = section("Klassentöpfe · " + state.class_name);
+  for (const fund of state.funds) {
+    const tile = element("article", "", "fund-tile");
+    tile.append(element("h3", fund.label), fundProgress(fund),
+      button("Spenden", () => showItem(fund), { quiet: true }));
+    funds.append(tile);
+  }
+  box.append(display, funds, historyView(state), dialog);
+  return box;
+}
+
+function portalView(state) {
+  const box = element("div");
+  if (state.role === "student") box.append(walletView(state));
+  const grid = element("div", "", "portal-grid");
+  const market = element("article", "", "panel portal-card portal-market");
+  market.append(element("h2", "XP-Shop"), element("p", "Prämien und Klassentöpfe"),
+    link("Marktstand öffnen", "/shop", "page-link"));
+  grid.append(market);
+  for (const book of books) {
+    const tile = element("article", "", "panel portal-card");
+    tile.append(element("small", "Klasse " + book.grade), element("h2", book.title),
+      element("p", book.description), link("Lernheft öffnen", "/lesson?book=" + book.id, "page-link"));
+    grid.append(tile);
+  }
+  box.append(grid);
+  return box;
+}
+
+function lessonView(state, book) {
+  const box = element("div");
+  const tasks = state.tasks.filter(task => task.book === book.id);
+  const learning = section("XP-Aufgaben", "");
+  learning.id = "xp-aufgaben";
+  learning.dataset.lessonTasks = book.id;
+  const done = tasks.filter(task => task.solved).length;
+  const progress = element("progress", "", "progress");
+  progress.max = tasks.length;
+  progress.value = done;
+  progress.setAttribute("aria-label", "Gelöste Aufgaben");
+  learning.append(element("p", done + " von " + tasks.length + " Aufgaben gelöst"), progress, ...tasks.map(taskCard));
+  box.append(walletView(state));
+  if (book.file) {
+    const original = section("Lernheft");
+    const reader = element("details", "", "lesson-reader");
+    reader.open = true;
+    reader.append(element("summary", "Material anzeigen"));
+    const iframe = element("iframe");
+    iframe.title = book.title;
+    iframe.loading = "lazy";
+    iframe.src = physikUrl + book.file;
+    reader.append(iframe);
+    const external = link("Material in neuem Tab öffnen", iframe.src, "page-link");
+    external.target = "_blank";
+    external.rel = "noopener";
+    const navigation = element("div", "", "actions");
+    navigation.append(link("Zu den XP-Aufgaben", "#xp-aufgaben", "page-link"), external);
+    original.append(navigation, reader);
+    box.append(original);
+  }
+  box.append(learning);
+  return box;
 }
 
 function addStudentForm() {
@@ -204,6 +353,20 @@ function addStudentForm() {
 }
 
 function teacherView(state) {
+  const dashboard = element("div");
+  const funds = section("Klassentöpfe");
+  const classRows = element("div", "", "fund-grid");
+  for (const group of state.fundsByClass) {
+    const tile = element("article", "", "fund-tile");
+    tile.append(element("h3", "Klasse " + group.name));
+    for (const fund of group.funds) {
+      tile.append(element("p", fund.label), fundProgress(fund));
+    }
+    classRows.append(tile);
+  }
+  if (!state.fundsByClass.length) classRows.append(element("p", "Lege ein Schülerkonto an, um die Klassentöpfe zu sehen."));
+  funds.append(classRows, refreshButton());
+  dashboard.append(funds);
   const columns = element("div", "", "columns");
   const accounts = section("Schülerkonten");
   accounts.append(addStudentForm());
@@ -256,20 +419,35 @@ function teacherView(state) {
   }
   requests.append(refreshButton());
   columns.append(accounts, requests);
-  return columns;
+  dashboard.append(columns);
+  if (page !== "/shop") dashboard.append(portalView(state));
+  return dashboard;
 }
 
 function render(state) {
   login.hidden = Boolean(state);
   logout.hidden = !state;
+  title.textContent = page === "/shop" ? "XP-Shop" : selectedBook?.title || "Physik lernen";
+  document.title = title.textContent + " · Physik";
   if (!state) {
-    subtitle.textContent = "Löse Aufgaben, sammle XP und löse sie für Prämien ein.";
+    subtitle.textContent = "Melde dich mit deinem persönlichen Code an.";
     view.replaceChildren();
     return;
   }
   const teacher = state.role === "teacher";
   subtitle.textContent = teacher ? "Lehrkraftübersicht" : "Hallo " + state.name + " · " + state.class_name;
-  view.replaceChildren(teacher ? teacherView(state) : studentView(state));
+  if (!teacher && page === "/lesson" && selectedBook) {
+    const replacement = lessonView(state, selectedBook);
+    const currentTasks = view.querySelector("[data-lesson-tasks]");
+    if (currentTasks?.dataset.lessonTasks === selectedBook.id) {
+      currentTasks.replaceWith(replacement.querySelector("[data-lesson-tasks]"));
+      view.firstElementChild.firstElementChild.replaceWith(replacement.firstElementChild);
+      return;
+    }
+    view.replaceChildren(replacement);
+    return;
+  }
+  view.replaceChildren(teacher ? teacherView(state) : page === "/shop" ? shopView(state) : portalView(state));
 }
 
 login.addEventListener("submit", event => {
@@ -294,5 +472,7 @@ run(async () => {
   } catch (error) {
     render(null);
     if (error.status !== 401) throw error;
+    if (parameters.get("login") === "invalid") notify("Der Anmeldecode ist ungültig.", true);
+    if (parameters.get("login") === "unavailable") notify("Die Anmeldung ist gerade nicht verfügbar.", true);
   }
 });

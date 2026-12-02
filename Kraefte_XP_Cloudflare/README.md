@@ -1,6 +1,6 @@
 # Kräfte · XP-Konto für Klasse 7
 
-Diese Fassung stellt das Lernheft und die XP-Schnittstelle unter derselben Cloudflare-Adresse bereit. D1 speichert die Konten, gelöste Aufgaben, geöffnete Tipps, XP und Einlösungen. Die Physik-Startseite kann mit einem normalen Link auf das Lernheft verweisen.
+Die GitHub-Startseite bietet die Anmeldung per persönlichem Code und einen Gastzugang. Nach der Anmeldung liegen das XP-Konto, die Lernhefte mit XP-Aufgaben und der Marktstand unter derselben Cloudflare-Adresse. D1 speichert Konten, Aufgabenfortschritt, XP, Prämien und Spenden.
 
 ## Als Lehrkraft
 
@@ -16,7 +16,9 @@ Mit einem einmaligen Einrichtungslink kann die Lehrkraft ihren Code direkt im Le
 
 Ohne Tipp gibt es 100 Prozent, nach Tipp 1 noch 70 Prozent und nach Tipp 2 noch 40 Prozent. Wird vorher die Musterlösung geöffnet, gibt es für diese Aufgabe 0 XP. Nach der ersten richtigen Antwort bleiben die XP gespeichert und die Musterlösung wird zum Nachlesen angezeigt. Ein Stundenplus kostet im Pilot 40 XP, der Hausaufgabenjoker 65 XP.
 
-Die vier Beispielaufgaben liegen im Worker unter `src/aufgaben.json`. Die Antworten werden dort geprüft. Neue Aufgaben brauchen eindeutige IDs. Alte lokal gespeicherte Konten aus dem Python-Starter werden durch die Cloudflare-Bereitstellung nicht importiert.
+Die Kräfte-Aufgaben liegen unter `src/aufgaben.json`. `src/checks.js` enthält fünf zentrale XP-Aufgaben je weiterem Heft. Das vorhandene Lernmaterial wird eingeblendet. Die vergebenen XP fließen unabhängig vom Heft ins gleiche Guthaben. Neue Aufgaben brauchen eindeutige IDs, damit frühere Lösungen erhalten bleiben.
+
+Im Shop kostet freie Partnerwahl 50 XP. Jede Klasse hat einen Kuchentopf mit Ziel 21.000 XP und einen Süßigkeitentopf mit Ziel 10.000 XP. Kinder geben einen ganzen XP-Betrag ein. Spenden dürfen das eigene Guthaben und den Restbetrag des Topfes nicht überschreiten. Die Lehrkraft sieht beide Fortschrittsbalken je Klasse.
 
 ## Lokal entwickeln
 

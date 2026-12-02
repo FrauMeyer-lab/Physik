@@ -64,7 +64,7 @@ function device(base) {
     assert.equal(response.status, status, `${path}: ${raw.slice(0, 250)}`);
     const newCookie = response.headers.get("set-cookie");
     if (newCookie) {
-      assert.match(newCookie, /HttpOnly; SameSite=Strict/);
+      assert.match(newCookie, /HttpOnly; SameSite=Lax/);
       cookie = newCookie.split(";")[0];
     }
     if (path.startsWith("/api/")) {
@@ -102,11 +102,23 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     await teacher("/api/login", { code: "x".repeat(4096) }, 413);
     assert.equal((await login(teacher, teacherCode)).role, "teacher");
 
-    const student = name => teacher(studentPath, { name, class_name: "7a" });
+    const student = (name, className = "7a") => teacher(studentPath, { name, class_name: className });
     const miaCode = (await student("Mia K.")).code;
     const secondCode = (await student("Mia L.")).code;
+    const anotherClassCode = (await student("Noah", "7b")).code;
     await teacher(studentPath, { name: "mia k.", class_name: "7A" }, 409);
     assert.equal((await login(mia, miaCode)).name, "Mia K.");
+    const githubStart = await fetch(instance.base + "/start", {
+      method: "POST", redirect: "manual", headers: { Origin: "https://fraumeyer-lab.github.io" },
+      body: new URLSearchParams({ code: miaCode })
+    });
+    assert.equal(githubStart.status, 303);
+    assert.equal(githubStart.headers.get("location"), instance.base + "/portal");
+    const githubSession = githubStart.headers.get("set-cookie").split(";")[0];
+    const portalAccount = await fetch(instance.base + "/api/state", { headers: { Cookie: githubSession } });
+    assert.equal((await portalAccount.json()).name, "Mia K.");
+    assert.match(await teacher("/shop"), /Physik lernen/);
+    assert.match(await teacher("/lesson?book=bewegungen"), /Physik lernen/);
     await login(second, secondCode);
     assert.equal((await state(second)).earned, 0);
     assert.doesNotMatch(JSON.stringify(await state(mia)), /Mia L/);
@@ -159,7 +171,7 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     assert.equal(restored.earned, 52);
     assert.equal(restored.balance, 12);
     assert.equal(restored.requests[0].status, "used");
-    assert.ok(restored.tasks.every(task => task.solved));
+    assert.ok(restored.tasks.filter(task => task.book === "kraefte").every(task => task.solved));
 
     const token = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -178,6 +190,27 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     await recoveryBrowser("/api/teacher-setup", { token, code: teacherCode }, 403);
     await login(recoveryBrowser, teacherCode, 401);
     assert.equal((await login(recoveryBrowser, newTeacherCode)).role, "teacher");
+
+    const contributor = device(instance.base);
+    const peer = device(instance.base);
+    const outsider = device(instance.base);
+    await login(contributor, rotated);
+    await login(peer, secondCode);
+    await login(outsider, anotherClassCode);
+    const extra = restored.tasks.find(task => task.book === "bewegungen");
+    const earned = await contributor("/api/task", { task: extra.id, action: "answer", answer: 1 });
+    assert.equal(earned.state.earned, 252);
+    assert.equal(earned.state.balance, 212);
+    const payload = { fund: "kuchen", amount: 80, reference: crypto.randomUUID() };
+    const [first, repeated] = await Promise.all([contributor("/api/donate", payload), contributor("/api/donate", payload)]);
+    assert.equal(first.state.balance, 132);
+    assert.equal(repeated.state.balance, 132);
+    await contributor("/api/donate", { fund: "suessigkeiten", amount: 133, reference: crypto.randomUUID() }, 409);
+    await contributor("/api/donate", { fund: "suessigkeiten", amount: 22, reference: crypto.randomUUID() });
+    assert.deepEqual((await state(peer)).funds.map(fund => [fund.raised, fund.target]), [[80, 21000], [22, 10000]]);
+    assert.deepEqual((await state(outsider)).funds.map(fund => fund.raised), [0, 0]);
+    const dashboard = await state(recoveryBrowser);
+    assert.deepEqual(dashboard.fundsByClass.find(group => group.name === "7a").funds.map(fund => fund.raised), [80, 22]);
   } catch (error) {
     if (instance) console.error(instance.log());
     throw error;
