@@ -10,7 +10,7 @@ const rewards = [
 ];
 const hintFactors = [100, 70, 40];
 const sessionAge = 8 * 60 * 60;
-const codePattern = /^[A-Za-z0-9_-]{22}$/;
+const codePattern = /^[\x21-\x7e]{22,128}$/;
 const encoder = new TextEncoder();
 const unauthorized = "Bitte melde dich mit deinem persönlichen Code an.";
 const totalsSql = `
@@ -37,10 +37,8 @@ async function hash(value) {
 }
 
 function teacherCredential(env) {
-  if (!codePattern.test(env.TEACHER_CODE || "")) {
-    throw new Problem(503, "Das Lernheft wird noch eingerichtet.");
-  }
-  return hash(env.TEACHER_CODE);
+  const code = typeof env.TEACHER_CODE === "string" ? env.TEACHER_CODE.trim() : "";
+  return codePattern.test(code) ? hash(code) : null;
 }
 
 function sessionCookie(url, token, age) {
@@ -81,12 +79,16 @@ async function signIn(request, url, env, body) {
   if (!codePattern.test(code)) throw new Problem(401, "Der Anmeldecode ist ungültig.");
   const credential = await hash(code);
   const teacherHash = await teacherCredential(env);
-  const isTeacher = crypto.subtle.timingSafeEqual(encoder.encode(credential), encoder.encode(teacherHash));
+  const isTeacher = teacherHash !== null &&
+    crypto.subtle.timingSafeEqual(encoder.encode(credential), encoder.encode(teacherHash));
   const result = await env.DB.prepare(`
     SELECT id, role, name, class_name FROM accounts
     WHERE (?1 = 1 AND role = 'teacher') OR (role = 'student' AND code_hash = ?2)
   `).bind(isTeacher ? 1 : 0, credential).first();
-  if (!result) throw new Problem(401, "Der Anmeldecode ist ungültig.");
+  if (!result) {
+    if (!teacherHash) throw new Problem(503, "Der Lehrkraft-Zugang ist noch nicht eingerichtet.");
+    throw new Problem(401, "Der Anmeldecode ist ungültig.");
+  }
 
   const token = randomCode(32);
   const oldToken = await sessionHash(request, url);

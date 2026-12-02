@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const config = "wrangler.local.jsonc";
 const cli = "node_modules/wrangler/bin/wrangler.js";
-const teacherCode = "demo_test_code_1234567";
+const teacherCode = "demo_test_code_1234567/+==";
 const studentPath = "/api/student";
 
 async function availablePort() {
@@ -22,7 +22,7 @@ async function availablePort() {
 
 async function startWorker(port, databaseDir, env) {
   const worker = spawn(process.execPath, [cli, "dev", "--config", config, "--ip", "127.0.0.1",
-    "--port", String(port), "--persist-to", databaseDir, "--var", `TEACHER_CODE:${teacherCode}`],
+    "--port", String(port), "--persist-to", databaseDir, "--var", `TEACHER_CODE: ${teacherCode}  `],
   { stdio: ["ignore", "pipe", "pipe"], env, detached: true });
   let log = "";
   worker.stdout.on("data", chunk => { log += chunk; });
