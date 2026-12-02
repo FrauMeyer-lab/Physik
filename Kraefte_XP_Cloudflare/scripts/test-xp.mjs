@@ -219,6 +219,48 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     assert.deepEqual((await state(outsider)).funds.map(fund => fund.raised), [0, 0]);
     const dashboard = await state(recoveryBrowser);
     assert.deepEqual(dashboard.fundsByClass.find(group => group.name === "7a").funds.map(fund => fund.raised), [80, 22]);
+
+    const makePartner = name => recoveryBrowser(studentPath, { name, class_name: "7c" });
+    const firstCode = (await makePartner("Eli")).code;
+    const partnerCode = (await makePartner("Toni")).code;
+    const team = device(instance.base);
+    const firstSolo = device(instance.base);
+    const partnerSolo = device(instance.base);
+    const startPair = (code, status) => team("/api/pair", { book: "kraefte", code }, status);
+    await login(team, firstCode);
+    await login(firstSolo, firstCode);
+    await login(partnerSolo, partnerCode);
+    await startPair(firstCode, 400);
+    await startPair(anotherClassCode, 400);
+    await recoveryBrowser("/api/pair", { book: "kraefte", code: partnerCode }, 403);
+    await firstSolo("/api/task", { task: tasks[3].id, action: "answer", answer: 1 });
+    const paired = await startPair(partnerCode);
+    assert.deepEqual(paired.state.pair, { name: "Toni", book: "kraefte" });
+    assert.equal(paired.state.tasks[0].possible, 7.5);
+    assert.equal(paired.state.tasks[3].possible, 0);
+    await redeem(team, "stundenplus", 409);
+
+    const jointTask = (index, action, extra = {}) => team("/api/task", {
+      mode: "pair", task: tasks[index].id, action, ...extra
+    });
+    await Promise.all([jointTask(0, "answer", { answer: 0 }), jointTask(0, "answer", { answer: 0 })]);
+    assert.equal((await state(firstSolo)).tasks[0].earned, 7.5);
+    assert.equal((await state(partnerSolo)).tasks[0].earned, 7.5);
+    assert.equal((await jointTask(1, "hint", { level: 1 })).state.tasks[1].possible, 8.5);
+    await jointTask(1, "answer", { answer: 1 });
+    await jointTask(2, "reveal");
+    await jointTask(2, "answer", { answer: 3 });
+    await jointTask(3, "answer", { answer: 1 });
+    const firstProgress = await state(firstSolo);
+    const partnerProgress = await state(partnerSolo);
+    assert.deepEqual(firstProgress.tasks.slice(0, 4).map(task => [task.solved, task.earned]),
+      [[true, 7.5], [true, 8.5], [true, 0], [true, 30]]);
+    assert.deepEqual(partnerProgress.tasks.slice(0, 4).map(task => [task.solved, task.earned]),
+      [[true, 7.5], [true, 8.5], [true, 0], [true, 0]]);
+    assert.equal(firstProgress.earned, 46);
+    assert.equal(partnerProgress.earned, 16);
+    await team("/api/pair-end", {});
+    await team("/api/task", { mode: "pair", task: tasks[0].id, action: "answer", answer: 0 }, 409);
   } catch (error) {
     if (instance) console.error(instance.log());
     throw error;

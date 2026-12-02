@@ -97,10 +97,14 @@ function refreshButton() {
 
 function taskCard(task) {
   const card = element("article", "", "panel");
+  const taskAction = (action, data = {}) => update("task", {
+    task: task.id, action, ...data, ...(task.paired ? { mode: "pair" } : {})
+  });
   const heading = element("div", "", "card-top");
   heading.append(
     element("h3", task.titel),
-    element("span", (task.solved ? task.earned : task.possible) + " XP", "points")
+    element("span", task.paired && task.solved ? "Zu zweit gelöst"
+      : xp(task.solved ? task.earned : task.possible) + (task.paired ? " je Person" : ""), "points")
   );
   card.append(heading, element("p", task.frage));
   if (task.solved) {
@@ -122,7 +126,7 @@ function taskCard(task) {
     form.addEventListener("submit", event => {
       event.preventDefault();
       const answer = Number(new FormData(form).get("answer"));
-      update("task", { task: task.id, action: "answer", answer });
+      taskAction("answer", { answer });
     });
     card.append(form);
 
@@ -131,12 +135,13 @@ function taskCard(task) {
       if (task.hints.length < 2) {
         const nextHint = task.hints.length + 1;
         const percent = nextHint === 1 ? 70 : 40;
-        actions.append(button("Tipp " + nextHint + " · " + Math.floor(task.xp * percent / 100) + " XP möglich",
-          () => update("task", { task: task.id, action: "hint", level: nextHint }), { quiet: true }));
+        const remaining = task.possible === 0 ? 0 : Math.floor(task.xp * percent / 100) / (task.paired ? 2 : 1);
+        actions.append(button("Tipp " + nextHint + " · " + xp(remaining) + (task.paired ? " je Person" : " möglich"),
+          () => taskAction("hint", { level: nextHint }), { quiet: true }));
       }
       actions.append(button("Musterlösung ansehen", () => {
         if (window.confirm("Mit der Musterlösung wird diese Aufgabe zum Üben. Für diese Aufgabe gibt es dann 0 XP. Fortfahren?")) {
-          update("task", { task: task.id, action: "reveal" });
+          taskAction("reveal");
         }
       }, { quiet: true }));
       card.append(actions);
@@ -196,6 +201,12 @@ function shopIcon(id) {
 }
 
 function shopView(state) {
+  if (state.pair) {
+    const notice = section("Partner-Modus aktiv");
+    notice.append(element("p", "Beendet den Partner-Modus, um das persönliche XP-Guthaben auszugeben."),
+      button("Partner-Modus beenden", () => update("pair-end", {})));
+    return notice;
+  }
   const box = element("div");
   box.append(walletView(state));
   const display = element("section", "", "market");
@@ -309,7 +320,37 @@ function lessonView(state, book) {
   progress.value = done;
   progress.setAttribute("aria-label", "Gelöste Aufgaben");
   learning.append(element("p", done + " von " + tasks.length + " Aufgaben gelöst"), progress, ...tasks.map(taskCard));
-  box.append(walletView(state));
+  const context = element("div");
+  const pair = section("Partner-Modus");
+  if (state.pair) {
+    const current = books.find(item => item.id === state.pair.book);
+    pair.append(element("p", "Du arbeitest mit " + state.pair.name + (current ? " · " + current.title : "") + "."),
+      button("Partner-Modus beenden", () => update("pair-end", {}), { quiet: true }));
+    if (state.pair.book !== book.id && current) {
+      pair.append(" ", link("Zum gemeinsamen Lernheft", "/lesson?book=" + current.id, "page-link"));
+    }
+  } else {
+    const form = element("form", "", "actions");
+    const label = element("label", "Persönlicher Code der zweiten Person");
+    const input = element("input");
+    input.type = "password";
+    input.required = true;
+    input.autocomplete = "off";
+    input.autocapitalize = "off";
+    input.maxLength = 128;
+    label.append(element("br"), input);
+    form.append(label, button("Zu zweit starten"));
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const code = input.value;
+      input.value = "";
+      update("pair", { book: book.id, code });
+    });
+    pair.append(element("p", "Arbeitet am selben Gerät. Die gelösten Aufgaben zählen für beide, die XP werden geteilt."), form);
+    context.append(walletView(state));
+  }
+  context.append(pair);
+  box.append(context);
   if (book.file) {
     const original = section("Lernheft");
     const reader = element("details", "", "lesson-reader");
@@ -380,7 +421,7 @@ function teacherView(state) {
     const body = table.createTBody();
     for (const student of state.students) {
       const row = body.insertRow();
-      for (const value of [student.name, student.class_name, student.earned, student.balance]) {
+      for (const value of [student.name, student.class_name, format.format(student.earned), format.format(student.balance)]) {
         row.append(element("td", value));
       }
       const codeCell = element("td");

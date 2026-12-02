@@ -72,7 +72,7 @@ async function accountFor(request, url, env) {
   const tokenHash = await sessionHash(request, url);
   if (!tokenHash) throw new Problem(401, unauthorized);
   const account = await env.DB.prepare(`
-    SELECT a.id, a.name, a.class_name, a.role, a.code_hash, s.credential_hash
+    SELECT a.id, a.name, a.class_name, a.role, a.code_hash, s.credential_hash, s.token_hash
     FROM sessions s JOIN accounts a ON a.id = s.account_id
     WHERE s.token_hash = ? AND s.expires > unixepoch()
       AND (a.role = 'teacher' OR s.credential_hash = a.code_hash)
@@ -155,6 +155,32 @@ function classFunds(rows, key) {
   }));
 }
 
+async function activePair(db, account) {
+  if (!account.token_hash || account.role !== "student") return null;
+  return db.prepare(`
+    SELECT p.partner_id, p.book_id, a.name FROM lesson_pairs p JOIN accounts a ON a.id = p.partner_id
+    WHERE p.session_hash = ? AND a.role = 'student' AND a.code_hash = p.partner_credential
+  `).bind(account.token_hash).first();
+}
+
+async function joinPair(db, account, body) {
+  if (!tasks.some(task => task.book === body.book)) throw new Problem(404, "Dieses Lernheft gibt es nicht.");
+  const code = typeof body.code === "string" ? body.code.trim() : "";
+  if (!codePattern.test(code)) throw new Problem(400, "Gib den persönlichen Code der zweiten Person ein.");
+  const partner = await db.prepare(`
+    SELECT id, class_name, code_hash FROM accounts WHERE code_hash = ? AND role = 'student'
+  `).bind(await hash(code)).first();
+  if (!partner || partner.id === account.id || classKey(partner.class_name) !== classKey(account.class_name)) {
+    throw new Problem(400, "Für den Partner-Modus braucht ihr zwei verschiedene Konten derselben Klasse.");
+  }
+  await db.prepare(`
+    INSERT INTO lesson_pairs (session_hash, partner_id, partner_credential, book_id) VALUES (?, ?, ?, ?)
+    ON CONFLICT (session_hash) DO UPDATE SET partner_id = excluded.partner_id,
+      partner_credential = excluded.partner_credential, book_id = excluded.book_id
+  `).bind(account.token_hash, partner.id, partner.code_hash, body.book).run();
+  return "Partner-Modus gestartet.";
+}
+
 async function snapshot(db, account) {
   if (account.role === "teacher") {
     const [accounts, requests, donations] = await db.batch([
@@ -184,6 +210,7 @@ async function snapshot(db, account) {
     return { role: "teacher", students: accounts.results, requests: requests.results, fundsByClass };
   }
 
+  const pair = await activePair(db, account);
   const key = classKey(account.class_name);
   const [scores, progress, requests, donations] = await db.batch([
     db.prepare(totalsSql).bind(account.id),
@@ -198,9 +225,26 @@ async function snapshot(db, account) {
   ]);
   const { earned, spent } = scores.results[0];
   const states = new Map(progress.results.map(row => [row.task_id, row]));
+  let partnerStates;
+  if (pair) {
+    const records = await db.prepare(`
+      SELECT task_id, hints, revealed, solved FROM progress WHERE account_id = ?
+    `).bind(pair.partner_id).all();
+    partnerStates = new Map(records.results.map(row => [row.task_id, row]));
+  }
   return { role: "student", name: account.name, class_name: account.class_name, earned,
     balance: earned - spent, requests: requests.results, rewards, funds: classFunds(donations.results, key),
-    tasks: tasks.map(task => taskView(task, states.get(task.id))) };
+    pair: pair ? { name: pair.name, book: pair.book_id } : null,
+    tasks: tasks.map(task => {
+      if (pair?.book_id !== task.book) return taskView(task, states.get(task.id));
+      const first = states.get(task.id);
+      const second = partnerStates.get(task.id);
+      const solved = Boolean(first?.solved && second?.solved);
+      const pairState = { hints: Math.max(first?.hints ?? 0, second?.hints ?? 0),
+        revealed: Boolean(first?.revealed || second?.revealed), solved, earned: 0 };
+      return { ...taskView(task, pairState), paired: true,
+        possible: first?.solved || second?.solved ? 0 : possibleXp(task, pairState) / 2 };
+    }) };
 }
 
 async function donate(db, account, body) {
@@ -227,9 +271,64 @@ async function donate(db, account, body) {
   return `${body.amount.toLocaleString("de-DE")} XP gespendet. Danke!`;
 }
 
-async function taskAction(db, id, body) {
+async function pairTaskAction(db, account, task, body) {
+  const { action } = body;
+  const level = action === "hint" ? body.level : 0;
+  if (action === "hint" && (!Number.isInteger(level) || level < 1 || level > task.hilfen.length)) {
+    throw new Problem(400, "Ungültige Tippstufe.");
+  }
+  if (action === "answer") {
+    if (!Number.isInteger(body.answer) || body.answer < 0 || body.answer >= task.auswahl.length) {
+      throw new Problem(400, "Wähle eine Antwort aus.");
+    }
+    if (body.answer !== task.richtig) return "Versucht es noch einmal. Für diesen Versuch wurden 0 XP gebucht.";
+  } else if (action !== "hint" && action !== "reveal") {
+    throw new Problem(400, "Unbekannte Aktion für diese Aufgabe.");
+  }
+  const [full, first, second] = hintFactors.map(factor => Math.floor(task.xp * factor / 100) / 2);
+  const saved = await db.prepare(`
+    WITH partner AS MATERIALIZED (
+      SELECT p.partner_id FROM lesson_pairs p
+      JOIN accounts a ON a.id = p.partner_id AND a.code_hash = p.partner_credential
+      JOIN sessions s ON s.token_hash = p.session_hash
+      WHERE p.session_hash = ?1 AND p.book_id = ?2 AND s.account_id = ?3 AND s.expires > unixepoch()
+    ), people AS MATERIALIZED (
+      SELECT ?3 AS id FROM partner UNION ALL SELECT partner_id FROM partner
+    ), prior AS MATERIALIZED (
+      SELECT COALESCE(MAX(hints), 0) AS hints, COALESCE(MAX(revealed), 0) AS revealed,
+             COALESCE(MAX(solved), 0) AS solved
+      FROM progress WHERE task_id = ?4 AND account_id IN (SELECT id FROM people)
+    )
+    INSERT INTO progress (account_id, task_id, hints, revealed, solved, earned)
+    SELECT people.id, ?4, CASE WHEN ?5 = 'hint' THEN ?6 ELSE prior.hints END,
+      CASE WHEN ?5 = 'reveal' THEN 1 ELSE prior.revealed END, ?5 = 'answer',
+      CASE WHEN ?5 <> 'answer' OR prior.revealed OR prior.solved THEN 0
+        WHEN prior.hints = 1 THEN ?8 WHEN prior.hints = 2 THEN ?9 ELSE ?7 END
+    FROM people CROSS JOIN prior
+    WHERE ?5 <> 'hint' OR (prior.revealed = 0 AND prior.hints = ?6 - 1)
+    ON CONFLICT (account_id, task_id) DO UPDATE SET
+      hints = excluded.hints, revealed = excluded.revealed, solved = excluded.solved, earned = excluded.earned
+    WHERE progress.solved = 0
+    RETURNING earned
+  `).bind(account.token_hash, task.book, account.id, task.id, action, level, full, first, second).all();
+  if (!saved.results.length && !await activePair(db, account)) {
+    throw new Problem(409, "Der Partner-Modus ist beendet. Meldet euch erneut zusammen an.");
+  }
+  if (action === "answer") {
+    const share = saved.results[0]?.earned ?? 0;
+    return share ? `Richtig! +${share.toLocaleString("de-DE")} XP für jede Person.`
+      : "Richtig! Euer Fortschritt ist gespeichert.";
+  }
+  return action === "hint" ? "Tipp geöffnet." : "Musterlösung geöffnet. Für diese Aufgabe gibt es 0 XP.";
+}
+
+async function taskAction(db, account, body) {
   const task = taskById.get(body.task);
   if (!task) throw new Problem(404, "Diese Aufgabe gibt es nicht.");
+  const pair = await activePair(db, account);
+  if (pair?.book_id === task.book) return pairTaskAction(db, account, task, body);
+  if (body.mode === "pair") throw new Problem(409, "Der Partner-Modus ist beendet. Meldet euch erneut zusammen an.");
+  const id = account.id;
 
   if (body.action === "hint") {
     if (!Number.isInteger(body.level) || body.level < 1 || body.level > task.hilfen.length) {
@@ -345,7 +444,15 @@ async function mutate(db, account, path, body) {
     if (path === "/api/student-code") return replaceStudentCode(db, body);
     if (path === "/api/status") return { message: await changeStatus(db, body) };
   } else {
-    if (path === "/api/task") return { message: await taskAction(db, account.id, body) };
+    if (path === "/api/pair") return { message: await joinPair(db, account, body) };
+    if (path === "/api/pair-end") {
+      await db.prepare("DELETE FROM lesson_pairs WHERE session_hash = ?").bind(account.token_hash).run();
+      return { message: "Partner-Modus beendet." };
+    }
+    if (path === "/api/task") return { message: await taskAction(db, account, body) };
+    if ((path === "/api/redeem" || path === "/api/donate") && await activePair(db, account)) {
+      throw new Problem(409, "Beende den Partner-Modus, um dein persönliches Guthaben auszugeben.");
+    }
     if (path === "/api/redeem") return { message: await redeem(db, account.id, body) };
     if (path === "/api/donate") return { message: await donate(db, account, body) };
   }
