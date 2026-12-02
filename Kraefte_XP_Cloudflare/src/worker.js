@@ -63,12 +63,13 @@ async function accountFor(request, url, env) {
   const tokenHash = await sessionHash(request, url);
   if (!tokenHash) throw new Problem(401, unauthorized);
   const account = await env.DB.prepare(`
-    SELECT a.id, a.name, a.class_name, a.role, s.credential_hash
+    SELECT a.id, a.name, a.class_name, a.role, a.code_hash, s.credential_hash
     FROM sessions s JOIN accounts a ON a.id = s.account_id
     WHERE s.token_hash = ? AND s.expires > unixepoch()
       AND (a.role = 'teacher' OR s.credential_hash = a.code_hash)
   `).bind(tokenHash).first();
-  if (!account || (account.role === "teacher" && account.credential_hash !== await teacherCredential(env))) {
+  if (!account || (account.role === "teacher" &&
+      account.credential_hash !== (account.code_hash ?? await teacherCredential(env)))) {
     throw new Problem(401, unauthorized);
   }
   return account;
@@ -78,7 +79,8 @@ async function signIn(request, url, env, body) {
   const code = typeof body.code === "string" ? body.code.trim() : "";
   if (!codePattern.test(code)) throw new Problem(401, "Der Anmeldecode ist ungültig.");
   const credential = await hash(code);
-  const teacherHash = await teacherCredential(env);
+  const teacher = await env.DB.prepare("SELECT code_hash FROM accounts WHERE id = 1 AND role = 'teacher'").first();
+  const teacherHash = teacher?.code_hash ?? await teacherCredential(env);
   const isTeacher = teacherHash !== null &&
     crypto.subtle.timingSafeEqual(encoder.encode(credential), encoder.encode(teacherHash));
   const result = await env.DB.prepare(`
@@ -100,6 +102,27 @@ async function signIn(request, url, env, body) {
     `).bind(await hash(token), result.id, credential, sessionAge)
   ]);
   return { state: await snapshot(env.DB, result), cookie: sessionCookie(url, token, sessionAge).header };
+}
+
+async function setTeacherCode(request, url, env, body) {
+  const code = typeof body.code === "string" ? body.code.trim() : "";
+  if (!codePattern.test(code)) {
+    throw new Problem(400, "Verwende einen zufälligen Code mit mindestens 22 Zeichen ohne Leerzeichen.");
+  }
+  if (typeof body.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.token)) {
+    throw new Problem(403, "Dieser Einrichtungslink ist ungültig oder abgelaufen.");
+  }
+  const [tokenHash, codeHash] = await Promise.all([hash(body.token), hash(code)]);
+  const [change] = await env.DB.batch([
+    env.DB.prepare(`
+      UPDATE accounts SET code_hash = ?1 WHERE id = 1 AND role = 'teacher' AND EXISTS (
+        SELECT 1 FROM teacher_setup WHERE id = 1 AND token_hash = ?2 AND expires > unixepoch()
+      )
+    `).bind(codeHash, tokenHash),
+    env.DB.prepare("DELETE FROM teacher_setup WHERE id = 1 AND token_hash = ?").bind(tokenHash)
+  ]);
+  if (!change.meta.changes) throw new Problem(403, "Dieser Einrichtungslink ist bereits benutzt oder abgelaufen.");
+  return signIn(request, url, env, { code });
 }
 
 function possibleXp(task, state) {
@@ -326,8 +349,9 @@ export default {
       }
       if (request.method !== "POST") throw new Problem(405, "Diese Aktion ist nicht verfügbar.");
       const body = await readBody(request, url);
-      if (path === "/api/login") {
-        const { state, cookie } = await signIn(request, url, env, body);
+      if (path === "/api/login" || path === "/api/teacher-setup") {
+        const { state, cookie } = path === "/api/login" ? await signIn(request, url, env, body)
+          : await setTeacherCode(request, url, env, body);
         return secured(Response.json(state), { api: true, cookie });
       }
       if (path === "/api/logout") {

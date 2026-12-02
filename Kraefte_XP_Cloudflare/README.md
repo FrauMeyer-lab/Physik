@@ -10,6 +10,8 @@ Diese Fassung stellt das Lernheft und die XP-Schnittstelle unter derselben Cloud
 
 Zum Testen kannst du mit deinem Lehrkraftkonto ein Beispielkonto anlegen und es in einem privaten Browserfenster öffnen. Nutze erfundene Namen, bis für echte Schülerkonten das Hosting mit der Schule geklärt ist.
 
+Mit einem einmaligen Einrichtungslink kann die Lehrkraft ihren Code direkt im Lernheft festlegen. Danach gilt dieser neue Code. Der bisherige Cloudflare-Code und die zugehörigen Lehrkraft-Sitzungen werden ungültig. Schülerkonten und XP bleiben erhalten.
+
 ## XP-Regeln
 
 Ohne Tipp gibt es 100 Prozent, nach Tipp 1 noch 70 Prozent und nach Tipp 2 noch 40 Prozent. Wird vorher die Musterlösung geöffnet, gibt es für diese Aufgabe 0 XP. Nach der ersten richtigen Antwort bleiben die XP gespeichert und die Musterlösung wird zum Nachlesen angezeigt. Ein Stundenplus kostet im Pilot 40 XP, der Hausaufgabenjoker 65 XP.

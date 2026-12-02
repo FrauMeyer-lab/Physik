@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -159,6 +160,24 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     assert.equal(restored.balance, 12);
     assert.equal(restored.requests[0].status, "used");
     assert.ok(restored.tasks.every(task => task.solved));
+
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const seed = spawnSync(process.execPath, [cli, "d1", "execute", "DB", "--local", "--config", config,
+      "--persist-to", databaseDir, "--command",
+      `INSERT INTO teacher_setup VALUES (1, '${tokenHash}', unixepoch() + 600)`
+    ], { env, encoding: "utf8", timeout: 60000 });
+    assert.equal(seed.status, 0, seed.stdout + seed.stderr);
+    const recoveryBrowser = device(instance.base);
+    assert.match(await recoveryBrowser("/setup"), /Lehrkraft-Zugang einrichten/);
+    await recoveryBrowser("/api/teacher-setup", { token: randomBytes(32).toString("base64url"), code: teacherCode }, 403);
+    const newTeacherCode = randomBytes(16).toString("hex");
+    const outcome = await recoveryBrowser("/api/teacher-setup", { token, code: newTeacherCode });
+    assert.equal(outcome.role, "teacher");
+    assert.equal((await state(recoveryBrowser)).role, "teacher");
+    await recoveryBrowser("/api/teacher-setup", { token, code: teacherCode }, 403);
+    await login(recoveryBrowser, teacherCode, 401);
+    assert.equal((await login(recoveryBrowser, newTeacherCode)).role, "teacher");
   } catch (error) {
     if (instance) console.error(instance.log());
     throw error;

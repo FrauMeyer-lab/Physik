@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lehrkraft-Zugang einrichten · Kräfte</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/setup.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <h1>Lehrkraft-Zugang einrichten</h1>
+    <p id="setup-feedback" role="status"></p>
+    <form id="setup-form" class="panel" hidden>
+      <label for="new-code">Neuer Lehrkraft-Code</label>
+      <input id="new-code" type="text" minlength="22" maxlength="128" required
+             autocapitalize="off" autocomplete="off" spellcheck="false">
+      <p>Kopiere diesen Code an einen privaten Ort. Du brauchst ihn für die nächste Anmeldung.</p>
+      <button type="button" class="quiet" id="copy-code">Code kopieren</button>
+      <button type="submit">Code speichern und anmelden</button>
+    </form>
+  </main>
+</body>
+</html>
