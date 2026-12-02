@@ -184,7 +184,7 @@ function fundProgress(fund) {
 }
 
 function shopIcon(id) {
-  const icon = element("span", { stundenplus: "+", partnerwahl: "👥", kuchen: "🍰",
+  const icon = element("span", { stundenplus: "+", partnerwahl: "👥", sitzplatzwahl: "🪑", kuchen: "🍰",
     suessigkeiten: "🍭" }[id] || "", "shop-icon icon-" + id);
   icon.setAttribute("aria-hidden", "true");
   if (id === "hausaufgabenjoker") {

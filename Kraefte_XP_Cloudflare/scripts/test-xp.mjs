@@ -127,27 +127,32 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     await redeem(mia, "hausaufgabenjoker", 409);
 
     const tasks = (await state(mia)).tasks;
+    assert.deepEqual((await state(mia)).rewards.map(({ id, cost }) => [id, cost]),
+      [["stundenplus", 200], ["hausaufgabenjoker", 1000], ["partnerwahl", 100], ["sitzplatzwahl", 150]]);
     const doTask = (index, action, extra = {}) => mia("/api/task", { task: tasks[index].id, action, ...extra });
     assert.ok(tasks.every(task => !task.solution && task.richtig === undefined));
     assert.equal((await doTask(0, "answer", { answer: 1 })).state.earned, 0);
     assert.equal((await doTask(0, "answer", { answer: 0 })).state.earned, 15);
     assert.equal((await doTask(1, "answer", { answer: 1 })).state.earned, 40);
     assert.equal((await doTask(1, "answer", { answer: 1 })).state.earned, 40);
+    await redeem(mia, "stundenplus", 409);
+    const balanceTask = tasks.find(task => task.book === "sonnensystem");
+    await mia("/api/task", { task: balanceTask.id, action: "answer", answer: 1 });
     const request = (await redeem(mia, "stundenplus")).state;
-    assert.equal(request.balance, 0);
+    assert.equal(request.balance, 40);
     await transition(request.requests[0].id, "rejected");
-    assert.equal((await state(mia)).balance, 40);
+    assert.equal((await state(mia)).balance, 240);
     await transition(request.requests[0].id, "rejected", 409);
 
     assert.equal((await doTask(2, "hint", { level: 2 })).state.tasks[2].hints.length, 0);
     assert.equal((await doTask(2, "hint", { level: 1 })).state.tasks[2].possible, 21);
     assert.equal((await doTask(2, "hint", { level: 1 })).state.tasks[2].possible, 21);
     assert.equal((await doTask(2, "hint", { level: 2 })).state.tasks[2].possible, 12);
-    assert.equal((await doTask(2, "answer", { answer: 3 })).state.earned, 52);
+    assert.equal((await doTask(2, "answer", { answer: 3 })).state.earned, 252);
     assert.equal((await doTask(3, "reveal")).state.tasks[3].possible, 0);
     const anotherDevice = device(instance.base);
     assert.ok((await login(anotherDevice, miaCode)).tasks[3].solution);
-    assert.equal((await doTask(3, "answer", { answer: 1 })).state.earned, 52);
+    assert.equal((await doTask(3, "answer", { answer: 1 })).state.earned, 252);
 
     const outcomes = await Promise.allSettled([redeem(anotherDevice, "stundenplus"), redeem(mia, "stundenplus")]);
     assert.equal(outcomes.filter(outcome => outcome.status === "fulfilled").length, 1);
@@ -156,7 +161,7 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     const [active] = (await state(mia)).requests;
     await transition(active.id, "approved");
     await transition(active.id, "used");
-    assert.equal((await state(mia)).balance, 12);
+    assert.equal((await state(mia)).balance, 52);
     assert.equal((await state(mia)).requests[0].status, "used");
     await mia("/api/logout", {});
     await mia("/api/state", undefined, 401);
@@ -168,8 +173,8 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     await instance.stop();
     instance = await startWorker(await availablePort(), databaseDir, env);
     const restored = await login(device(instance.base), rotated);
-    assert.equal(restored.earned, 52);
-    assert.equal(restored.balance, 12);
+    assert.equal(restored.earned, 252);
+    assert.equal(restored.balance, 52);
     assert.equal(restored.requests[0].status, "used");
     assert.ok(restored.tasks.filter(task => task.book === "kraefte").every(task => task.solved));
 
@@ -199,14 +204,17 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     await login(outsider, anotherClassCode);
     const extra = restored.tasks.find(task => task.book === "bewegungen");
     const earned = await contributor("/api/task", { task: extra.id, action: "answer", answer: 1 });
-    assert.equal(earned.state.earned, 252);
-    assert.equal(earned.state.balance, 212);
+    assert.equal(earned.state.earned, 452);
+    assert.equal(earned.state.balance, 252);
     const payload = { fund: "kuchen", amount: 80, reference: crypto.randomUUID() };
     const [first, repeated] = await Promise.all([contributor("/api/donate", payload), contributor("/api/donate", payload)]);
-    assert.equal(first.state.balance, 132);
-    assert.equal(repeated.state.balance, 132);
-    await contributor("/api/donate", { fund: "suessigkeiten", amount: 133, reference: crypto.randomUUID() }, 409);
+    assert.equal(first.state.balance, 172);
+    assert.equal(repeated.state.balance, 172);
+    await contributor("/api/donate", { fund: "suessigkeiten", amount: 173, reference: crypto.randomUUID() }, 409);
     await contributor("/api/donate", { fund: "suessigkeiten", amount: 22, reference: crypto.randomUUID() });
+    const seat = await redeem(contributor, "sitzplatzwahl");
+    assert.equal(seat.state.balance, 0);
+    assert.equal(seat.state.requests[0].cost, 150);
     assert.deepEqual((await state(peer)).funds.map(fund => [fund.raised, fund.target]), [[80, 21000], [22, 10000]]);
     assert.deepEqual((await state(outsider)).funds.map(fund => fund.raised), [0, 0]);
     const dashboard = await state(recoveryBrowser);

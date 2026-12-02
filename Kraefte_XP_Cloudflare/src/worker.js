@@ -2,12 +2,14 @@ import { tasks } from "./checks.js";
 
 const taskById = new Map(tasks.map(task => [task.id, task]));
 const rewards = [
-  { id: "stundenplus", label: "Stundenplus", cost: 40,
+  { id: "stundenplus", label: "Stundenplus", cost: 200,
     description: "Bitte Frau Meyer um ein Plus für eine Unterrichtsstunde." },
-  { id: "hausaufgabenjoker", label: "Hausaufgabenjoker", cost: 65,
+  { id: "hausaufgabenjoker", label: "Hausaufgabenjoker", cost: 1000,
     description: "Bitte Frau Meyer darum, einmal eine vereinbarte Hausaufgabe auszulassen." },
-  { id: "partnerwahl", label: "Freie Partnerwahl", cost: 50,
-    description: "Bitte Frau Meyer darum, bei einer passenden Partnerarbeit selbst zu wählen." }
+  { id: "partnerwahl", label: "Freie Partnerwahl", cost: 100,
+    description: "Bitte Frau Meyer darum, bei einer passenden Partnerarbeit selbst zu wählen." },
+  { id: "sitzplatzwahl", label: "Sitzplatzwahl", cost: 150,
+    description: "Bitte Frau Meyer darum, deinen Sitzplatz für eine Unterrichtsstunde selbst zu wählen." }
 ];
 const fundOptions = [
   { id: "kuchen", label: "Kuchen für die Klasse", target: 21000 },
