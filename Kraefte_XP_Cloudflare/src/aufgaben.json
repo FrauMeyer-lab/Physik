@@ -1,0 +1,45 @@
+{
+  "titel": "Kräfte",
+  "aufgaben": [
+    {
+      "id": "kraefte-kraftwirkung-v1",
+      "titel": "Was bewirkt eine Kraft?",
+      "frage": "Du drückst eine leere Plastikflasche zusammen. Welche Kraftwirkung siehst du an der Flasche?",
+      "auswahl": ["Sie ändert ihre Form.", "Ihre Masse nimmt ab.", "Ihre Gewichtskraft verschwindet."],
+      "richtig": 0,
+      "xp": 15,
+      "hilfen": ["Vergleiche, wie die Flasche vor und während des Drückens aussieht.", "Die Flasche wird zusammengedrückt. In der Physik nennt man das Verformung."],
+      "loesung": "Die Flasche ändert ihre Form. Die Kraft deiner Hand verformt sie."
+    },
+    {
+      "id": "kraefte-newtonmeter-v1",
+      "titel": "Am Newtonmeter ablesen",
+      "frage": "Zwischen 2 N und 3 N liegen fünf gleich große Abstände. Der Zeiger steht beim dritten Teilstrich nach 2 N. Welche Kraft zeigt das Newtonmeter an?",
+      "auswahl": ["2,3 N", "2,6 N", "3,2 N", "5 N"],
+      "richtig": 1,
+      "xp": 25,
+      "hilfen": ["Bestimme zuerst, wie viel ein Abstand auf der Skala wert ist.", "Jeder Abstand entspricht 0,2 N. Rechne 2 N + 3 · 0,2 N."],
+      "loesung": "Die Kraft beträgt 2,6 N. Drei Abstände zu je 0,2 N ergeben 0,6 N zusätzlich zu 2 N."
+    },
+    {
+      "id": "kraefte-gewicht-v1",
+      "titel": "Masse und Gewichtskraft",
+      "frage": "Ein Rucksack hat die Masse 3 kg. Rechne auf der Erde näherungsweise mit 10 N pro Kilogramm. Wie groß ist seine Gewichtskraft?",
+      "auswahl": ["3 N", "10 N", "13 N", "30 N"],
+      "richtig": 3,
+      "xp": 30,
+      "hilfen": ["Die Gewichtskraft wird in Newton angegeben. Jedes Kilogramm trägt hier etwa 10 N bei.", "Multipliziere 3 kg mit 10 N/kg. Die Einheit kg kürzt sich heraus."],
+      "loesung": "Die Gewichtskraft beträgt ungefähr 30 N. Das ergibt sich aus 3 kg · 10 N/kg."
+    },
+    {
+      "id": "kraefte-traegheit-v1",
+      "titel": "Trägheit im Bus",
+      "frage": "Ein Bus bremst plötzlich. Warum bewegt sich dein Oberkörper zunächst nach vorn?",
+      "auswahl": ["Die Erde zieht beim Bremsen stärker an dir.", "Dein Oberkörper behält zunächst seine Vorwärtsbewegung bei.", "Beim Bremsen verschwindet kurz deine Masse."],
+      "richtig": 1,
+      "xp": 30,
+      "hilfen": ["Vergleiche die Bewegung von Bus und Oberkörper vor und direkt nach dem Beginn des Bremsens.", "Wegen seiner Trägheit setzt dein Oberkörper seine Vorwärtsbewegung zunächst fort, während der Bus langsamer wird."],
+      "loesung": "Wegen seiner Trägheit bewegt sich dein Oberkörper zunächst weiter nach vorn. Der Bus wird durch die Bremskraft langsamer."
+    }
+  ]
+}

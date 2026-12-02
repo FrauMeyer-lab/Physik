@@ -1,0 +1,345 @@
+import workbook from "./aufgaben.json";
+
+const tasks = workbook.aufgaben;
+const taskById = new Map(tasks.map(task => [task.id, task]));
+const rewards = [
+  { id: "stundenplus", label: "Stundenplus", cost: 40,
+    description: "Bitte Frau Meyer um ein Plus für eine Unterrichtsstunde." },
+  { id: "hausaufgabenjoker", label: "Hausaufgabenjoker", cost: 65,
+    description: "Bitte Frau Meyer darum, einmal eine vereinbarte Hausaufgabe auszulassen." }
+];
+const hintFactors = [100, 70, 40];
+const sessionAge = 8 * 60 * 60;
+const codePattern = /^[A-Za-z0-9_-]{22}$/;
+const encoder = new TextEncoder();
+const unauthorized = "Bitte melde dich mit deinem persönlichen Code an.";
+const totalsSql = `
+  SELECT
+    COALESCE((SELECT SUM(earned) FROM progress WHERE account_id = ?1), 0) AS earned,
+    COALESCE((SELECT SUM(cost) FROM redemptions WHERE account_id = ?1 AND status <> 'rejected'), 0) AS spent
+`;
+
+class Problem extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function randomCode(bytes) {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes))))
+    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+async function hash(value) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+  return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function teacherCredential(env) {
+  if (!codePattern.test(env.TEACHER_CODE || "")) {
+    throw new Problem(503, "Das Lernheft wird noch eingerichtet.");
+  }
+  return hash(env.TEACHER_CODE);
+}
+
+function sessionCookie(url, token, age) {
+  const secure = url.protocol === "https:";
+  const name = secure ? "__Host-xp_session" : "xp_local_session";
+  return {
+    name,
+    header: `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? "; Secure" : ""}`
+  };
+}
+
+async function sessionHash(request, url) {
+  const name = sessionCookie(url, "", 0).name;
+  for (const part of (request.headers.get("Cookie") || "").split(";")) {
+    const [key, value] = part.trim().split("=", 2);
+    if (key === name && /^[A-Za-z0-9_-]{43}$/.test(value || "")) return hash(value);
+  }
+  return "";
+}
+
+async function accountFor(request, url, env) {
+  const tokenHash = await sessionHash(request, url);
+  if (!tokenHash) throw new Problem(401, unauthorized);
+  const account = await env.DB.prepare(`
+    SELECT a.id, a.name, a.class_name, a.role, s.credential_hash
+    FROM sessions s JOIN accounts a ON a.id = s.account_id
+    WHERE s.token_hash = ? AND s.expires > unixepoch()
+      AND (a.role = 'teacher' OR s.credential_hash = a.code_hash)
+  `).bind(tokenHash).first();
+  if (!account || (account.role === "teacher" && account.credential_hash !== await teacherCredential(env))) {
+    throw new Problem(401, unauthorized);
+  }
+  return account;
+}
+
+async function signIn(request, url, env, body) {
+  const code = typeof body.code === "string" ? body.code.trim() : "";
+  if (!codePattern.test(code)) throw new Problem(401, "Der Anmeldecode ist ungültig.");
+  const credential = await hash(code);
+  const teacherHash = await teacherCredential(env);
+  const isTeacher = crypto.subtle.timingSafeEqual(encoder.encode(credential), encoder.encode(teacherHash));
+  const result = await env.DB.prepare(`
+    SELECT id, role, name, class_name FROM accounts
+    WHERE (?1 = 1 AND role = 'teacher') OR (role = 'student' AND code_hash = ?2)
+  `).bind(isTeacher ? 1 : 0, credential).first();
+  if (!result) throw new Problem(401, "Der Anmeldecode ist ungültig.");
+
+  const token = randomCode(32);
+  const oldToken = await sessionHash(request, url);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sessions WHERE token_hash = ? OR expires <= unixepoch()").bind(oldToken),
+    env.DB.prepare(`
+      INSERT INTO sessions (token_hash, account_id, credential_hash, expires)
+      VALUES (?, ?, ?, unixepoch() + ?)
+    `).bind(await hash(token), result.id, credential, sessionAge)
+  ]);
+  return { state: await snapshot(env.DB, result), cookie: sessionCookie(url, token, sessionAge).header };
+}
+
+function possibleXp(task, state) {
+  return state.revealed ? 0 : Math.floor(task.xp * hintFactors[state.hints] / 100);
+}
+
+function taskView(task, state = { hints: 0, revealed: 0, solved: 0, earned: 0 }) {
+  const { id, titel, frage, auswahl, xp } = task;
+  return { id, titel, frage, auswahl, xp, hints: task.hilfen.slice(0, state.hints),
+    solution: state.revealed || state.solved ? task.loesung : null,
+    solved: Boolean(state.solved), earned: state.earned, possible: possibleXp(task, state) };
+}
+
+async function snapshot(db, account) {
+  if (account.role === "teacher") {
+    const [accounts, requests] = await db.batch([
+      db.prepare(`
+        SELECT a.id, a.name, a.class_name,
+          COALESCE(p.earned, 0) AS earned, COALESCE(p.earned, 0) - COALESCE(r.spent, 0) AS balance
+        FROM accounts a
+        LEFT JOIN (SELECT account_id, SUM(earned) AS earned FROM progress GROUP BY account_id) p
+          ON p.account_id = a.id
+        LEFT JOIN (SELECT account_id, SUM(cost) AS spent FROM redemptions WHERE status <> 'rejected'
+                   GROUP BY account_id) r ON r.account_id = a.id
+        WHERE a.role = 'student'
+        ORDER BY a.class_name, a.name
+      `),
+      db.prepare(`
+        SELECT r.id, r.label, r.cost, r.status, a.name, a.class_name
+        FROM redemptions r JOIN accounts a ON a.id = r.account_id
+        ORDER BY r.status <> 'pending', r.id DESC
+      `)
+    ]);
+    return { role: "teacher", students: accounts.results, requests: requests.results };
+  }
+
+  const [scores, progress, requests] = await db.batch([
+    db.prepare(totalsSql).bind(account.id),
+    db.prepare("SELECT task_id, hints, revealed, solved, earned FROM progress WHERE account_id = ?").bind(account.id),
+    db.prepare(`
+      SELECT id, reward_id, label, cost, status
+      FROM redemptions WHERE account_id = ? ORDER BY id DESC
+    `).bind(account.id)
+  ]);
+  const { earned, spent } = scores.results[0];
+  const states = new Map(progress.results.map(row => [row.task_id, row]));
+  return { role: "student", name: account.name, class_name: account.class_name, earned,
+    balance: earned - spent, requests: requests.results, rewards,
+    tasks: tasks.map(task => taskView(task, states.get(task.id))) };
+}
+
+async function taskAction(db, id, body) {
+  const task = taskById.get(body.task);
+  if (!task) throw new Problem(404, "Diese Aufgabe gibt es nicht.");
+
+  if (body.action === "hint") {
+    if (!Number.isInteger(body.level) || body.level < 1 || body.level > task.hilfen.length) {
+      throw new Problem(400, "Ungültige Tippstufe.");
+    }
+    const result = await db.prepare(`
+      INSERT INTO progress (account_id, task_id, hints)
+      SELECT ?1, ?2, 1 WHERE ?3 = 1 OR EXISTS (
+        SELECT 1 FROM progress WHERE account_id = ?1 AND task_id = ?2
+      )
+      ON CONFLICT (account_id, task_id) DO UPDATE SET hints = ?3
+      WHERE solved = 0 AND revealed = 0 AND hints = ?3 - 1
+    `).bind(id, task.id, body.level).run();
+    return result.meta.changes ? "Tipp geöffnet." : "Der Aufgabenstand wurde aktualisiert.";
+  }
+
+  if (body.action === "reveal") {
+    const result = await db.prepare(`
+      INSERT INTO progress (account_id, task_id, revealed) VALUES (?, ?, 1)
+      ON CONFLICT (account_id, task_id) DO UPDATE SET revealed = 1
+      WHERE solved = 0
+    `).bind(id, task.id).run();
+    return result.meta.changes ? "Musterlösung geöffnet. Du kannst diese Aufgabe weiter üben."
+      : "Du hast diese Aufgabe bereits gelöst.";
+  }
+
+  if (body.action !== "answer" || !Number.isInteger(body.answer) ||
+      body.answer < 0 || body.answer >= task.auswahl.length) {
+    throw new Problem(400, "Wähle eine Antwort aus.");
+  }
+  if (body.answer !== task.richtig) {
+    return "Versuch es noch einmal. Für diesen Versuch wurden 0 XP gebucht.";
+  }
+
+  const [full, first, second] = hintFactors.map(factor => Math.floor(task.xp * factor / 100));
+  const result = await db.prepare(`
+    INSERT INTO progress (account_id, task_id, solved, earned) VALUES (?1, ?2, 1, ?3)
+    ON CONFLICT (account_id, task_id) DO UPDATE SET solved = 1, earned = CASE
+      WHEN revealed = 1 THEN 0
+      WHEN hints = 1 THEN ?4
+      WHEN hints = 2 THEN ?5
+      ELSE ?3 END
+    WHERE solved = 0
+    RETURNING earned
+  `).bind(id, task.id, full, first, second).first();
+  if (!result) return "Du hast diese Aufgabe bereits gelöst.";
+  return result.earned ? `Richtig! +${result.earned} XP.` : "Richtig! Diese Aufgabe war im Übungsmodus.";
+}
+
+async function redeem(db, id, body) {
+  const reward = rewards.find(item => item.id === body.reward);
+  if (!reward) throw new Problem(404, "Diese Prämie gibt es nicht.");
+  const result = await db.prepare(`
+    INSERT INTO redemptions (account_id, reward_id, label, cost, status)
+    SELECT ?1, ?2, ?3, ?4, 'pending' FROM (${totalsSql})
+    WHERE earned - spent >= ?4 AND NOT EXISTS (
+      SELECT 1 FROM redemptions WHERE account_id = ?1 AND reward_id = ?2 AND status IN ('pending', 'approved')
+    )
+  `).bind(id, reward.id, reward.label, reward.cost).run();
+  if (!result.meta.changes) throw new Problem(409, "Das Guthaben reicht nicht oder diese Prämie ist bereits offen.");
+  return "Anfrage gesendet. Die XP sind reserviert.";
+}
+
+async function changeStatus(db, body) {
+  const transitions = new Map([
+    ["approved", ["pending", "Prämie freigegeben."]],
+    ["rejected", ["pending", "Anfrage abgelehnt und XP zurückgebucht."]],
+    ["used", ["approved", "Prämie als eingelöst markiert."]]
+  ]);
+  const transition = transitions.get(body.status);
+  if (!Number.isSafeInteger(body.id) || !transition) throw new Problem(400, "Ungültige Einlösung.");
+  const [previous, message] = transition;
+  const result = await db.prepare(`
+    UPDATE redemptions SET status = ?, updated = unixepoch() WHERE id = ? AND status = ?
+  `).bind(body.status, body.id, previous).run();
+  if (!result.meta.changes) throw new Problem(409, "Diese Einlösung wurde bereits bearbeitet. Lade die Übersicht neu.");
+  return message;
+}
+
+async function addStudent(db, body) {
+  const name = typeof body.name === "string" ? body.name.trim().normalize("NFC") : "";
+  const className = typeof body.class_name === "string" ? body.class_name.trim().normalize("NFC") : "";
+  if ([name, className].some(value => !value || value.length > 40 || /[\p{Cc}\p{Cf}]/u.test(value))) {
+    throw new Problem(400, "Gib einen Anzeigenamen und eine Klasse mit je maximal 40 Zeichen ein.");
+  }
+  const code = randomCode(16);
+  const identity = JSON.stringify([className.toLocaleLowerCase("de"), name.toLocaleLowerCase("de")]);
+  const result = await db.prepare(`
+    INSERT INTO accounts (role, code_hash, name, class_name, identity_key)
+    VALUES ('student', ?, ?, ?, ?)
+    ON CONFLICT (identity_key) DO NOTHING
+  `).bind(await hash(code), name, className, identity).run();
+  if (!result.meta.changes) throw new Problem(409, "Dieser Anzeigename ist in dieser Klasse schon vergeben.");
+  return { code, message: "Konto erstellt." };
+}
+
+async function replaceStudentCode(db, body) {
+  if (!Number.isSafeInteger(body.id)) throw new Problem(404, "Dieses Schülerkonto gibt es nicht.");
+  const code = randomCode(16);
+  const [update] = await db.batch([
+    db.prepare("UPDATE accounts SET code_hash = ? WHERE id = ? AND role = 'student'").bind(await hash(code), body.id),
+    db.prepare(`
+      DELETE FROM sessions WHERE account_id = ? AND account_id IN (SELECT id FROM accounts WHERE role = 'student')
+    `).bind(body.id)
+  ]);
+  if (!update.meta.changes) throw new Problem(404, "Dieses Schülerkonto gibt es nicht.");
+  return { code, message: "Neuer Code erstellt." };
+}
+
+async function mutate(db, account, path, body) {
+  if (account.role === "teacher") {
+    if (path === "/api/student") return addStudent(db, body);
+    if (path === "/api/student-code") return replaceStudentCode(db, body);
+    if (path === "/api/status") return { message: await changeStatus(db, body) };
+  } else {
+    if (path === "/api/task") return { message: await taskAction(db, account.id, body) };
+    if (path === "/api/redeem") return { message: await redeem(db, account.id, body) };
+  }
+  throw new Problem(403, "Für diese Aktion fehlt die Berechtigung.");
+}
+
+async function readBody(request, url) {
+  if (request.headers.get("Origin") !== url.origin) throw new Problem(403, "Öffne das Lernheft direkt über seine Adresse.");
+  if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json" || !request.body) {
+    throw new Problem(400, "Ungültiges Anfrageformat.");
+  }
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let raw = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 4096) {
+        await reader.cancel();
+        throw new Problem(413, "Die Eingabe ist zu groß.");
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    const body = JSON.parse(raw + decoder.decode());
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
+    return body;
+  } catch (error) {
+    if (error instanceof Problem) throw error;
+    throw new Problem(400, "Ungültige Eingabe.");
+  }
+}
+
+function secured(response, { api = false, cookie } = {}) {
+  const headers = new Headers(response.headers);
+  headers.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
+  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("X-Content-Type-Options", "nosniff");
+  if (api) headers.set("Cache-Control", "no-store");
+  if (cookie) headers.set("Set-Cookie", cookie);
+  return new Response(response.body, { status: response.status, headers });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (!path.startsWith("/api/")) return secured(await env.ASSETS.fetch(request));
+    try {
+      if (path === "/api/state" && request.method === "GET") {
+        const account = await accountFor(request, url, env);
+        return secured(Response.json(await snapshot(env.DB, account)), { api: true });
+      }
+      if (request.method !== "POST") throw new Problem(405, "Diese Aktion ist nicht verfügbar.");
+      const body = await readBody(request, url);
+      if (path === "/api/login") {
+        const { state, cookie } = await signIn(request, url, env, body);
+        return secured(Response.json(state), { api: true, cookie });
+      }
+      if (path === "/api/logout") {
+        await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sessionHash(request, url)).run();
+        return secured(Response.json({}), { api: true, cookie: sessionCookie(url, "", 0).header });
+      }
+      const account = await accountFor(request, url, env);
+      const result = await mutate(env.DB, account, path, body);
+      return secured(Response.json({ ...result, state: await snapshot(env.DB, account) }), { api: true });
+    } catch (error) {
+      const failure = error instanceof Problem ? error :
+        new Problem(503, "Speichern gerade nicht möglich. Lade die Übersicht neu.");
+      if (!(error instanceof Problem)) console.error("XP API failure", path, error.name);
+      return secured(Response.json({ error: failure.message }, { status: failure.status }), { api: true });
+    }
+  }
+};

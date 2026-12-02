@@ -1,0 +1,19 @@
+{
+  "name": "kraefte-xp",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-02",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kraefte-xp",
+      "database_id": "00000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "workers_dev": true,
+  "preview_urls": false
+}

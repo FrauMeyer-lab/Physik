@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const config = "wrangler.local.jsonc";
+const cli = "node_modules/wrangler/bin/wrangler.js";
+const teacherCode = "demo_test_code_1234567";
+const studentPath = "/api/student";
+
+async function availablePort() {
+  const reservation = createServer();
+  await new Promise(resolve => reservation.listen(0, "127.0.0.1", resolve));
+  const port = reservation.address().port;
+  await new Promise(resolve => reservation.close(resolve));
+  return port;
+}
+
+async function startWorker(port, databaseDir, env) {
+  const worker = spawn(process.execPath, [cli, "dev", "--config", config, "--ip", "127.0.0.1",
+    "--port", String(port), "--persist-to", databaseDir, "--var", `TEACHER_CODE:${teacherCode}`],
+  { stdio: ["ignore", "pipe", "pipe"], env, detached: true });
+  let log = "";
+  worker.stdout.on("data", chunk => { log += chunk; });
+  worker.stderr.on("data", chunk => { log += chunk; });
+  const base = `http://127.0.0.1:${port}`;
+  function stop() {
+    if (worker.exitCode !== null) return Promise.resolve();
+    return new Promise(resolve => {
+      worker.once("exit", resolve);
+      process.kill(-worker.pid, "SIGTERM");
+    });
+  }
+  for (let attempt = 0; attempt < 160; attempt++) {
+    try {
+      if ((await fetch(base, { signal: AbortSignal.timeout(1000) })).ok) return { base, stop, log: () => log };
+    } catch (error) {
+      if (worker.exitCode !== null) break;
+    }
+    await sleep(250);
+  }
+  await stop();
+  throw new Error(log || "Der lokale Worker konnte nicht gestartet werden.");
+}
+
+function device(base) {
+  let cookie;
+  return async (path, body = undefined, status = 200, origin = base) => {
+    const headers = { origin };
+    if (cookie) headers.cookie = cookie;
+    const init = { headers };
+    if (body !== undefined) {
+      headers["content-type"] = "application/json";
+      init.method = "POST";
+      init.body = JSON.stringify(body);
+    }
+    const response = await fetch(base + path, init);
+    const raw = await response.text();
+    assert.equal(response.status, status, `${path}: ${raw.slice(0, 250)}`);
+    const newCookie = response.headers.get("set-cookie");
+    if (newCookie) {
+      assert.match(newCookie, /HttpOnly; SameSite=Strict/);
+      cookie = newCookie.split(";")[0];
+    }
+    if (path.startsWith("/api/")) {
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      return JSON.parse(raw);
+    }
+    return raw;
+  };
+}
+
+test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
+  const databaseDir = await mkdtemp(join(tmpdir(), "kraefte-xp-test-"));
+  const env = { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" };
+  let instance;
+  try {
+    const initialize = spawnSync(process.execPath,
+      [cli, "d1", "migrations", "apply", "DB", "--local", "--config", config, "--persist-to", databaseDir],
+      { env, encoding: "utf8", timeout: 60000 });
+    assert.equal(initialize.status, 0, initialize.stdout + initialize.stderr);
+    instance = await startWorker(await availablePort(), databaseDir, env);
+    const teacher = device(instance.base);
+    const mia = device(instance.base);
+    const second = device(instance.base);
+    const login = (browser, code, status) => browser("/api/login", { code }, status);
+    const state = browser => browser("/api/state");
+    const redeem = (browser, reward, status) => browser("/api/redeem", { reward }, status);
+    const transition = (id, status, expected) => teacher("/api/status", { id, status }, expected);
+
+    assert.match(await teacher("/"), /Physik/);
+    await teacher("/app.js");
+    await teacher("/style.css");
+    await teacher("/src/aufgaben.json", undefined, 404);
+    await teacher("/api/state", undefined, 401);
+    await teacher("/api/login", { code: teacherCode }, 403, "https://example.test");
+    await teacher("/api/login", { code: "x".repeat(4096) }, 413);
+    assert.equal((await login(teacher, teacherCode)).role, "teacher");
+
+    const student = name => teacher(studentPath, { name, class_name: "7a" });
+    const miaCode = (await student("Mia K.")).code;
+    const secondCode = (await student("Mia L.")).code;
+    await teacher(studentPath, { name: "mia k.", class_name: "7A" }, 409);
+    assert.equal((await login(mia, miaCode)).name, "Mia K.");
+    await login(second, secondCode);
+    assert.equal((await state(second)).earned, 0);
+    assert.doesNotMatch(JSON.stringify(await state(mia)), /Mia L/);
+    await mia(studentPath, { name: "Test", class_name: "7b" }, 403);
+    await mia("/api/status", { id: 1, status: "approved" }, 403);
+    await redeem(mia, "hausaufgabenjoker", 409);
+
+    const tasks = (await state(mia)).tasks;
+    const doTask = (index, action, extra = {}) => mia("/api/task", { task: tasks[index].id, action, ...extra });
+    assert.ok(tasks.every(task => !task.solution && task.richtig === undefined));
+    assert.equal((await doTask(0, "answer", { answer: 1 })).state.earned, 0);
+    assert.equal((await doTask(0, "answer", { answer: 0 })).state.earned, 15);
+    assert.equal((await doTask(1, "answer", { answer: 1 })).state.earned, 40);
+    assert.equal((await doTask(1, "answer", { answer: 1 })).state.earned, 40);
+    const request = (await redeem(mia, "stundenplus")).state;
+    assert.equal(request.balance, 0);
+    await transition(request.requests[0].id, "rejected");
+    assert.equal((await state(mia)).balance, 40);
+    await transition(request.requests[0].id, "rejected", 409);
+
+    assert.equal((await doTask(2, "hint", { level: 2 })).state.tasks[2].hints.length, 0);
+    assert.equal((await doTask(2, "hint", { level: 1 })).state.tasks[2].possible, 21);
+    assert.equal((await doTask(2, "hint", { level: 1 })).state.tasks[2].possible, 21);
+    assert.equal((await doTask(2, "hint", { level: 2 })).state.tasks[2].possible, 12);
+    assert.equal((await doTask(2, "answer", { answer: 3 })).state.earned, 52);
+    assert.equal((await doTask(3, "reveal")).state.tasks[3].possible, 0);
+    const anotherDevice = device(instance.base);
+    assert.ok((await login(anotherDevice, miaCode)).tasks[3].solution);
+    assert.equal((await doTask(3, "answer", { answer: 1 })).state.earned, 52);
+
+    const outcomes = await Promise.allSettled([redeem(anotherDevice, "stundenplus"), redeem(mia, "stundenplus")]);
+    assert.equal(outcomes.filter(outcome => outcome.status === "fulfilled").length, 1);
+    const declined = outcomes.find(outcome => outcome.status === "rejected");
+    assert.equal(declined.reason.actual, 409);
+    const [active] = (await state(mia)).requests;
+    await transition(active.id, "approved");
+    await transition(active.id, "used");
+    assert.equal((await state(mia)).balance, 12);
+    assert.equal((await state(mia)).requests[0].status, "used");
+    await mia("/api/logout", {});
+    await mia("/api/state", undefined, 401);
+
+    const studentId = (await state(teacher)).students.find(person => person.name === "Mia K.").id;
+    const rotated = (await teacher("/api/student-code", { id: studentId })).code;
+    await anotherDevice("/api/state", undefined, 401);
+    await login(mia, miaCode, 401);
+    await instance.stop();
+    instance = await startWorker(await availablePort(), databaseDir, env);
+    const restored = await login(device(instance.base), rotated);
+    assert.equal(restored.earned, 52);
+    assert.equal(restored.balance, 12);
+    assert.equal(restored.requests[0].status, "used");
+    assert.ok(restored.tasks.every(task => task.solved));
+  } catch (error) {
+    if (instance) console.error(instance.log());
+    throw error;
+  } finally {
+    await instance?.stop();
+    await rm(databaseDir, { recursive: true, force: true });
+  }
+});
