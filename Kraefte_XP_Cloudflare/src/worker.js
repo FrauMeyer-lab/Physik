@@ -9,7 +9,9 @@ const rewards = [
   { id: "partnerwahl", label: "Freie Partnerwahl", cost: 100,
     description: "Bitte Frau Meyer darum, bei einer passenden Partnerarbeit selbst zu wählen." },
   { id: "sitzplatzwahl", label: "Sitzplatzwahl", cost: 150,
-    description: "Bitte Frau Meyer darum, deinen Sitzplatz für eine Unterrichtsstunde selbst zu wählen." }
+    description: "Bitte Frau Meyer darum, deinen Sitzplatz für eine Unterrichtsstunde selbst zu wählen." },
+  { id: "einzelbonbon", label: "Süßigkeit für Dich", cost: 200,
+    description: "Frag bei Frau Meyer eine Süßigkeit für dich an." }
 ];
 const fundOptions = [
   { id: "kuchen", label: "Kuchen für die Klasse", target: 21000 },

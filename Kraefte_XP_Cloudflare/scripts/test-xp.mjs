@@ -128,7 +128,7 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
 
     const tasks = (await state(mia)).tasks;
     assert.deepEqual((await state(mia)).rewards.map(({ id, cost }) => [id, cost]),
-      [["stundenplus", 200], ["hausaufgabenjoker", 1000], ["partnerwahl", 100], ["sitzplatzwahl", 150]]);
+      [["stundenplus", 200], ["hausaufgabenjoker", 1000], ["partnerwahl", 100], ["sitzplatzwahl", 150], ["einzelbonbon", 200]]);
     const doTask = (index, action, extra = {}) => mia("/api/task", { task: tasks[index].id, action, ...extra });
     assert.ok(tasks.every(task => !task.solution && task.richtig === undefined));
     assert.equal((await doTask(0, "answer", { answer: 1 })).state.earned, 0);
@@ -215,6 +215,12 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     const seat = await redeem(contributor, "sitzplatzwahl");
     assert.equal(seat.state.balance, 0);
     assert.equal(seat.state.requests[0].cost, 150);
+    await redeem(peer, "einzelbonbon", 409);
+    await peer("/api/task", { task: extra.id, action: "answer", answer: 1 });
+    const candy = await redeem(peer, "einzelbonbon");
+    assert.equal(candy.state.balance, 0);
+    assert.equal(candy.state.requests[0].label, "Süßigkeit für Dich");
+    assert.equal(candy.state.requests[0].cost, 200);
     assert.deepEqual((await state(peer)).funds.map(fund => [fund.raised, fund.target]), [[80, 21000], [22, 10000]]);
     assert.deepEqual((await state(outsider)).funds.map(fund => fund.raised), [0, 0]);
     const dashboard = await state(recoveryBrowser);

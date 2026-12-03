@@ -89,7 +89,7 @@ code { overflow-wrap: anywhere; }
   top: 82%;
   inset-inline: 5.5%;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: clamp(.45rem, 1.2vw, 1rem);
 }
 .market-item {

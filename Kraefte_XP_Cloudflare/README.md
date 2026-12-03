@@ -18,7 +18,7 @@ Ohne Tipp gibt es 100 Prozent, nach Tipp 1 noch 70 Prozent und nach Tipp 2 noch 
 
 Die Kräfte-Aufgaben liegen unter `src/aufgaben.json`. `src/checks.js` enthält fünf zentrale XP-Aufgaben je weiterem Heft. Das vorhandene Lernmaterial wird eingeblendet. Die vergebenen XP fließen unabhängig vom Heft ins gleiche Guthaben. Neue Aufgaben brauchen eindeutige IDs, damit frühere Lösungen erhalten bleiben.
 
-Im Shop kostet ein Stundenplus 200 XP, ein Hausaufgabenjoker 1.000 XP, freie Partnerwahl 100 XP und Sitzplatzwahl für eine Stunde 150 XP. Jede Klasse hat einen Kuchentopf mit Ziel 21.000 XP und einen Süßigkeitentopf mit Ziel 10.000 XP. Kinder geben einen ganzen XP-Betrag ein. Spenden dürfen das eigene Guthaben und den Restbetrag des Topfes nicht überschreiten. Die Lehrkraft sieht beide Fortschrittsbalken je Klasse.
+Im Shop kostet ein Stundenplus 200 XP, ein Hausaufgabenjoker 1.000 XP, freie Partnerwahl 100 XP, Sitzplatzwahl für eine Stunde 150 XP und „Süßigkeit für Dich“ 200 XP. Jede Klasse hat einen Kuchentopf mit Ziel 21.000 XP und einen Süßigkeitentopf mit Ziel 10.000 XP. Kinder geben einen ganzen XP-Betrag ein. Spenden dürfen das eigene Guthaben und den Restbetrag des Topfes nicht überschreiten. Die Lehrkraft sieht beide Fortschrittsbalken je Klasse.
 
 Im Lernheft kann sich eine zweite Person aus derselben Klasse mit ihrem eigenen Code zum Partner-Modus dazuschalten. Beide behalten die gelösten Aufgaben in ihrem Konto. Neue Punkte werden exakt halbiert. Bei bereits gelösten Aufgaben erhalten beide keinen weiteren XP-Bonus. Die höchste genutzte Tippstufe und geöffnete Musterlösungen gelten für die gemeinsame Aufgabe.
 
