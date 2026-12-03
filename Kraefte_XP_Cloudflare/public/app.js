@@ -17,6 +17,7 @@ const bookAddress = book => (book.subject === "chemie" ? chemieUrl : physikUrl) 
 const format = new Intl.NumberFormat("de-DE");
 const xp = value => format.format(value) + " XP";
 let busy = false;
+const issuedStudentCodes = new Map();
 
 const statuses = {
   pending: "Wartet auf Freigabe",
@@ -82,13 +83,63 @@ async function run(action) {
   }
 }
 
+function codeDisplay(code) {
+  const box = element("div", "", "issued-code");
+  const input = element("input");
+  input.type = "text";
+  input.value = code;
+  input.readOnly = true;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.setAttribute("aria-label", "Neuer persönlicher Zugangscode");
+  input.addEventListener("click", () => input.select());
+  const status = element("small", "", "muted");
+  const copy = button("Code kopieren", async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      status.textContent = "Code kopiert.";
+    } catch {
+      input.focus();
+      input.select();
+      status.textContent = "Code markiert. Bitte über Kopieren übernehmen.";
+    }
+  }, { quiet: true });
+  box.append(input, copy, status);
+  return box;
+}
+
+function showIssuedCode(student, code) {
+  document.querySelector("#student-code-dialog")?.remove();
+  const dialog = element("dialog", "", "shop-dialog");
+  dialog.id = "student-code-dialog";
+  dialog.setAttribute("aria-labelledby", "student-code-title");
+  const heading = element("h2", "Neuer Zugangscode");
+  heading.id = "student-code-title";
+  dialog.append(heading,
+    element("p", student.name + " · " + student.class_name),
+    codeDisplay(code),
+    element("p", "Gib diesen Code dem Kind weiter. Der bisherige Code ist ungültig. Der neue Code bleibt bis zum Neuladen auch direkt beim Schülerkonto sichtbar.", "muted"),
+    button("Schließen", () => dialog.close(), { quiet: true }));
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function update(path, payload) {
   run(async () => {
     const data = await api(path, payload);
+    let student;
+    if (data.code && data.state?.role === "teacher") {
+      student = path === "student-code"
+        ? data.state.students.find(item => item.id === payload.id)
+        : data.state.students.find(item => item.name === payload.name && item.class_name === payload.class_name);
+      if (student) issuedStudentCodes.set(student.id, data.code);
+    }
     render(data.state);
     notify(data.message);
     if (data.code) {
       message.append(" Persönlicher Code zum Weitergeben: ", element("code", data.code));
+      if (student) showIssuedCode(student, data.code);
     }
   });
 }
@@ -468,6 +519,7 @@ function teacherView(state) {
       }, { quiet: true });
       reset.setAttribute("aria-label", "Neuer Code für " + student.name);
       codeCell.append(reset);
+      if (issuedStudentCodes.has(student.id)) codeCell.append(codeDisplay(issuedStudentCodes.get(student.id)));
       row.append(codeCell);
     }
     wrap.append(table);
@@ -506,6 +558,10 @@ function teacherView(state) {
 }
 
 function render(state) {
+  if (!state || state.role !== "teacher") {
+    issuedStudentCodes.clear();
+    document.querySelector("#student-code-dialog")?.remove();
+  }
   login.hidden = Boolean(state);
   logout.hidden = !state;
   if (title) {
