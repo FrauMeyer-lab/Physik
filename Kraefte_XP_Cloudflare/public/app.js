@@ -6,6 +6,7 @@ const logout = document.querySelector("#logout");
 const message = document.querySelector("#message");
 const subtitle = document.querySelector("#subtitle");
 const title = document.querySelector("#page-title");
+const lessonCatalog = document.querySelector("#lesson-catalog");
 const parameters = new URLSearchParams(location.search);
 const page = location.pathname;
 const selectedBook = books.find(book => book.id === parameters.get("book"));
@@ -273,8 +274,13 @@ function shopView(state) {
   for (const item of items) {
     const art = button("", () => showItem(item));
     art.className = "market-item";
-    art.append(shopIcon(item.id), element("strong", item.label, "market-label"),
-      element("span", xp(item.cost || item.target), "price-tag"));
+    const label = element("strong", item.label, "market-label");
+    if (item.id === "hausaufgabenjoker") {
+      label.replaceChildren(element("span", "Hausaufgaben-", "market-word"), element("wbr"),
+        element("span", "joker", "market-word"));
+      art.setAttribute("aria-label", "Hausaufgaben-joker " + xp(item.cost));
+    }
+    art.append(shopIcon(item.id), label, element("span", xp(item.cost || item.target), "price-tag"));
     counter.append(art);
   }
   display.append(counter);
@@ -292,19 +298,39 @@ function shopView(state) {
 
 function portalView(state) {
   const box = element("div");
-  if (state.role === "student") box.append(walletView(state));
-  const grid = element("div", "", "portal-grid");
-  const market = element("article", "", "panel portal-card portal-market");
-  market.append(element("h2", "XP-Shop"), element("p", "Prämien und Klassentöpfe"),
-    link("Marktstand öffnen", "/shop", "page-link"));
-  grid.append(market);
-  for (const book of books) {
-    const tile = element("article", "", "panel portal-card");
-    tile.append(element("small", "Klasse " + book.grade), element("h2", book.title),
-      element("p", book.description), link("Lernheft öffnen", "/lesson?book=" + book.id, "page-link"));
-    grid.append(tile);
+  if (!lessonCatalog) {
+    box.append(link("Zur persönlichen Physik-Startseite", "/portal", "page-link"));
+    return box;
   }
-  box.append(grid);
+  const grid = element("div", "", "grid xp-cards");
+  const account = element("article", "", "card");
+  const accountBody = element("div", "", "card-body");
+  if (state.role === "student") {
+    accountBody.append(...walletView(state).childNodes);
+  } else {
+    accountBody.append(element("h2", "Lehrkraftübersicht"), element("p", "Schülerkonten, Einlösungen und Klassentöpfe"),
+      link("Übersicht öffnen", "#lehrkraft", "card-link"));
+  }
+  account.append(accountBody);
+  const market = element("article", "", "card");
+  const cover = element("div", "", "cover-frame xp-cover");
+  const image = element("img");
+  image.src = "/marktstand.webp";
+  image.alt = "";
+  cover.append(image);
+  const body = element("div", "", "card-body");
+  body.append(element("h2", "XP-Shop"), element("p", "Prämien und Klassentöpfe"),
+    link("Marktstand öffnen", "/shop", "card-link"));
+  market.append(cover, body);
+  grid.append(account, market);
+  const catalog = lessonCatalog.content.cloneNode(true);
+  if (state.role === "teacher") {
+    for (const cardLink of catalog.querySelectorAll(".card-link")) {
+      const book = books.find(item => cardLink.getAttribute("href") === "/lesson?book=" + item.id);
+      if (book) cardLink.href = book.file ? physikUrl + book.file : "/kraefte-ohne-xp";
+    }
+  }
+  box.append(grid, catalog);
   return box;
 }
 
@@ -395,6 +421,7 @@ function addStudentForm() {
 
 function teacherView(state) {
   const dashboard = element("div");
+  if (lessonCatalog) dashboard.id = "lehrkraft";
   const funds = section("Klassentöpfe");
   const classRows = element("div", "", "fund-grid");
   for (const group of state.fundsByClass) {
@@ -461,15 +488,21 @@ function teacherView(state) {
   requests.append(refreshButton());
   columns.append(accounts, requests);
   dashboard.append(columns);
-  if (page !== "/shop") dashboard.append(portalView(state));
+  if (lessonCatalog) {
+    const home = portalView(state);
+    home.append(dashboard);
+    return home;
+  }
   return dashboard;
 }
 
 function render(state) {
   login.hidden = Boolean(state);
   logout.hidden = !state;
-  title.textContent = page === "/shop" ? "XP-Shop" : selectedBook?.title || "Physik lernen";
-  document.title = title.textContent + " · Physik";
+  if (title) {
+    title.textContent = page === "/shop" ? "XP-Shop" : selectedBook?.title || "Physik lernen";
+    document.title = title.textContent + " · Physik";
+  }
   if (!state) {
     subtitle.textContent = "Melde dich mit deinem persönlichen Code an.";
     view.replaceChildren();

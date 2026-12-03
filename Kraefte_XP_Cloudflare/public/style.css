@@ -74,42 +74,44 @@ code { overflow-wrap: anywhere; }
 .fund-progress { margin-bottom: .6rem; }
 .fund-complete { color: #15583b; font-weight: 750; }
 .market {
-  min-height: 420px;
   aspect-ratio: 3 / 2;
   position: relative;
   isolation: isolate;
-  display: grid;
-  align-items: end;
   overflow: hidden;
   margin-bottom: 1.2rem;
   border: 1px solid #b38568;
   border-radius: 1.15rem;
-  background: #eee1cb url("/marktstand.webp") center / cover no-repeat;
+  background: #eee1cb url("/marktstand.webp") center / 100% 100% no-repeat;
 }
 .market-counter {
-  align-self: end;
+  position: absolute;
+  /* The line is measured on the artwork, including the front edge of the tabletop. */
+  top: 82%;
+  inset-inline: 5.5%;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: clamp(.45rem, 1.2vw, 1rem);
-  padding: 0 6.25% 7.5%;
 }
 .market-item {
+  position: relative;
   display: grid;
   min-width: 0;
   justify-items: center;
-  grid-template-rows: 1fr auto auto;
-  gap: .35rem;
-  background: #fffaec35;
+  grid-template-rows: 1fr auto;
+  gap: .2rem;
+  background: transparent;
   color: #39291e;
-  padding: .6rem .25rem;
+  padding: .2rem .15rem;
   border: 1px solid transparent;
   border-radius: .8rem;
-  transition: transform 150ms ease, background 150ms ease;
+  transition: background 150ms ease;
 }
-.market-item:hover, .market-item:focus-visible { transform: translateY(-4px); background: #fffaf0e8; }
-.market-label { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(.74rem, 1.4vw, 1.02rem); line-height: 1.2; background: #fff8e8ed; border-radius: .26rem; padding: .18rem .3rem; }
-.shop-icon { position: relative; font-size: clamp(2.2rem, 6vw, 4.3rem); line-height: 1.26; filter: drop-shadow(0 3px 1px #7f513436); }
-.icon-stundenplus { color: #27604b; font-size: clamp(3rem, 7vw, 5.2rem); font-family: Georgia, serif; line-height: 1; }
+.market-item:hover, .market-item:focus-visible { background: #fffaf0e8; }
+.market-item:focus-visible .shop-icon { outline: 3px solid #ab6112; border-radius: .25rem; }
+.market-label { align-self: end; max-width: 100%; hyphens: auto; overflow-wrap: anywhere; font-size: clamp(.74rem, 1.4vw, 1.02rem); line-height: 1.2; background: #fff8e8ed; border-radius: .26rem; padding: .18rem .3rem; }
+.market-word { white-space: nowrap; hyphens: none; }
+.shop-icon { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: clamp(2rem, 5.4vw, 4.3rem); line-height: 1.04; filter: drop-shadow(0 3px 1px #7f513436); }
+.icon-stundenplus { color: #27604b; font-size: clamp(3rem, 7vw, 5.2rem); font-family: Georgia, serif; line-height: .60; }
 .icon-hausaufgabenjoker { min-width: 3.65rem; min-height: 3.65rem; display: grid; place-items: center; }
 .ha-paper {
   display: block;
@@ -133,8 +135,15 @@ code { overflow-wrap: anywhere; }
 .shop-dialog { width: min(28rem, calc(100% - 2rem)); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; color: var(--ink); }
 .shop-dialog::backdrop { background: #15241d8a; }
 .shop-dialog button { margin: .55rem .4rem 0 0; }
-@media (max-width: 650px) {
-  .market { aspect-ratio: auto; min-height: 0; background-size: 100% auto; background-position: center top; background-color: #d3a56e; }
-  .market-counter { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 47%; padding: 0 .7rem 1rem; }
-  .market-label { font-size: .78rem; }
+@media (max-width: 760px) {
+  .market-counter { inset-inline: 3%; gap: .2rem; }
+  .market-item { min-height: 0; padding: .12rem 0; grid-template-rows: auto; }
+  .market-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .shop-icon { font-size: clamp(1.45rem, 6vw, 2.4rem); }
+  .icon-stundenplus { font-size: clamp(1.9rem, 8vw, 2.8rem); }
+  .icon-hausaufgabenjoker { min-width: 2rem; min-height: 2rem; }
+  .ha-paper { width: 1.55rem; height: 1.9rem; font-size: .66rem; padding-top: .13rem; }
+  .ha-writing { height: .55rem; margin: .14rem .2rem 0; }
+  .ha-pencil { font-size: .9rem; }
+  .price-tag { padding: .09rem .13rem; font-size: clamp(.58rem, 2.1vw, .76rem); line-height: 1.1; white-space: normal; }
 }

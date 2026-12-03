@@ -488,9 +488,10 @@ async function readBody(request, url) {
   }
 }
 
-function secured(response, { api = false, cookie } = {}) {
+function secured(response, { api = false, cookie, portal = false } = {}) {
   const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", `default-src 'self'; frame-src ${pagesOrigin}; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`);
+  const images = portal ? `; img-src 'self' ${pagesOrigin}` : "";
+  headers.set("Content-Security-Policy", `default-src 'self'; frame-src ${pagesOrigin}; frame-ancestors 'none'; form-action 'self'; base-uri 'none'${images}`);
   headers.set("Referrer-Policy", "no-referrer");
   headers.set("X-Content-Type-Options", "nosniff");
   if (api) headers.set("Cache-Control", "no-store");
@@ -533,9 +534,10 @@ export default {
       }
     }
     if (!path.startsWith("/api/")) {
-      const shell = ["/portal", "/shop", "/lesson"].includes(path) ?
-        new Request(new URL("/", url), request) : request;
-      return secured(await env.ASSETS.fetch(shell));
+      const portal = path === "/" || path === "/portal" || path === "/portal.html";
+      const assetPath = path === "/" ? "/portal" : ["/shop", "/lesson"].includes(path) ? "/" : null;
+      const shell = assetPath ? new Request(new URL(assetPath, url), request) : request;
+      return secured(await env.ASSETS.fetch(shell), { portal });
     }
     try {
       if (path === "/api/state" && request.method === "GET") {

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111b2e">
+  <title>Physik lernen · Klassen 7, 9 und 10</title>
+  <script defer src="/portal-theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/physik-layout.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body class="personal-portal">
+  <header>
+    <div class="shell topbar"><a class="brand" href="/portal" aria-label="Physik lernen – Startseite"><span class="brand-mark" aria-hidden="true">⚡</span>Physik lernen</a><nav aria-label="Hauptnavigation"><a href="#klasse-7">Klasse 7</a><a href="#klasse-9">Klasse 9</a><a href="#klasse-10">Klasse 10</a><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Dunkelmodus einschalten" aria-pressed="false">☾ Dunkelmodus</button><button class="theme-toggle" id="logout" type="button" hidden>Abmelden</button></nav></div>
+    <div class="shell hero"><div class="hero-content"><span class="eyebrow"><span class="dot" aria-hidden="true"></span>Interaktiv · Klassen 7, 9 und 10</span><h1>Physik verstehen.<br><span>Schritt für Schritt.</span></h1><p>Entdecke Physik mit anschaulichen Erklärungen, interaktiven Aufgaben und unmittelbarem Feedback.</p><a class="hero-link" href="#klasse-7">Lernhefte entdecken <span aria-hidden="true">↗</span></a></div></div>
+  </header>
+  <main class="shell">
+    <p id="subtitle" role="status"></p>
+    <p id="message" role="status" aria-live="polite"></p>
+    <form id="login" class="access-panel login" hidden>
+      <h2>Mit XP lernen</h2>
+      <label for="code">Persönlicher Code</label>
+      <div class="access-actions">
+        <input id="code" name="code" type="password" maxlength="128" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+        <button class="access-submit">Anmelden</button>
+      </div>
+      <a class="guest-button" href="https://fraumeyer-lab.github.io/Physik/?ohne-xp=1">Weiter ohne XP sammeln</a>
+    </form>
+    <div id="view"></div>
+  </main>
+  <footer><div class="shell">Physik lernen · Interaktive Lernhefte für die Klassen 7, 9 und 10</div></footer>
+  <template id="lesson-catalog">
+    <section class="year-section" id="klasse-7" aria-labelledby="title-7">
+      <div class="section-head"><div><span class="kicker">Lernhefte &amp; Simulationen</span><h2 id="title-7">Klasse 7</h2></div><p>Trainiere Bewegungen für die Klausur und experimentiere mit Kräften.</p></div>
+      <div class="grid"><article class="card card--orange"><div class="physik-deco-1 card-top"><span class="physik-deco-2 formula">Mission Bewegung</span><span class="physik-deco-3" aria-hidden="true">🏎️</span></div><div class="card-body"><span class="tag">Klausurtraining · Physik · Klasse 7</span><h3>Bewegungen sicher verstehen</h3><p>Dein Lernheft zur Checkliste: interaktive Diagramme, Rechenaufgaben, S-Rennbahn mit verschiebbarem Rennwagen, Zusatzpfeile zeichnen und eine Generalprobe.</p><a class="card-link" href="/lesson?book=bewegungen">Klausurtraining starten ↗</a></div></article><article class="card card--blue"><div class="physik-deco-4 card-top"><span class="physik-deco-5 formula" aria-hidden="true">F<sub>G</sub> = m · g</span><span class="physik-deco-6 molecule" aria-hidden="true">🪐</span></div><div class="card-body"><span class="tag">Simulation · Physik · Klasse 7</span><h3>Masse und Gewichtskraft</h3><p>Reise durchs Sonnensystem und untersuche Koffer, Rucksack und andere Gegenstände mit dem Federkraftmesser. Was verändert sich auf einem anderen Planeten?</p><a class="card-link" href="/lesson?book=sonnensystem">Simulation starten <span aria-hidden="true">↗</span></a></div></article><article class="card"><div class="physik-deco-7 card-top"><span class="formula" aria-hidden="true">F</span><span class="physik-deco-8 molecule" aria-hidden="true">N</span></div><div class="card-body"><span class="tag">Lernheft · Physik · Klasse 7</span><h3>Kräfte</h3><p>Erkunde Kraftwirkungen, Gewichtskraft und Trägheit an Alltagsbeispielen.</p><a class="card-link" href="/lesson?book=kraefte">Kräfte-Lernheft öffnen <span aria-hidden="true">↗</span></a></div></article></div>
+    </section>
+    <section class="year-section" id="klasse-9" aria-labelledby="title-9">
+      <div class="section-head"><div><span class="kicker">Lernhefte</span><h2 id="title-9">Klasse 9</h2></div><p>Entdecke, wie Energie bereitgestellt, gespeichert und eingespart werden kann.</p></div>
+      <div class="grid"><article class="card card--orange"><div class="cover-frame"><img src="https://fraumeyer-lab.github.io/Physik/assets/regenerative-energie-titelbild.webp" width="900" height="600" alt="Windräder neben einem Backsteingebäude mit Solarkollektor und Wärmepumpe im Morgenlicht"></div><div class="card-body"><span class="tag">Physik · Klasse 9</span><h3>Regenerative Energie</h3><p>Windkraft, Solarthermie, Biomasse und Wärmepumpen mit echten Fotos, Funktionsskizzen und einem interaktiven Speicherlabor.</p><a class="card-link" href="/lesson?book=energie">Lernheft öffnen <span aria-hidden="true">↗</span></a></div></article></div>
+    </section>
+    <section class="year-section" id="klasse-10" aria-labelledby="title-10">
+      <div class="section-head"><div><span class="kicker">Lernhefte</span><h2 id="title-10">Klasse 10</h2></div><p>Interaktive Lernhefte zu Bewegungen und weiteren Themen der 10. Klasse.</p></div>
+      <div class="grid"><article class="card card--purple"><div class="card-top"><span class="formula" aria-hidden="true">v = s/t</span><span class="molecule" aria-hidden="true">⚡</span></div><div class="card-body"><span class="tag">Physik · Klasse 10</span><h3>Motion Lab · Yoshi &amp; iPhone</h3><p>Bewegungen, Diagramme und Formeln entdecken: mit interaktiven Modellen, iPhone-Fällen und Aufgaben zum waagerechten Wurf.</p><a class="card-link" href="/lesson?book=wurf">Lernheft öffnen <span aria-hidden="true">↗</span></a></div></article></div>
+    </section>
+  </template>
+</body>
+</html>
