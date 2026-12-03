@@ -151,6 +151,7 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     assert.equal(request.balance, 40);
     await transition(request.requests[0].id, "rejected");
     assert.equal((await state(mia)).balance, 240);
+    assert.equal((await state(mia)).rewards.find(reward => reward.id === "stundenplus").cost, 200);
     await transition(request.requests[0].id, "rejected", 409);
 
     assert.equal((await doTask(2, "hint", { level: 2 })).state.tasks[2].hints.length, 0);
@@ -330,6 +331,29 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     await tenthGrader("/api/pair", { book: "chem-kunststoffe", code: tenthGradePeerCode });
     assert.equal((await answer(tenthGrader, "chem-kunststoffe-einheit-v1", 0)).state.earned, 260);
     assert.equal((await state(tenthGradePeer)).earned, 20);
+
+    for (const [task, choice] of [
+      ["wind", 1], ["sonne", 0], ["waermepumpe", 2], ["speicher", 0], ["wirkungsgrad", 1]
+    ]) {
+      await answer(contributor, "energie-" + task + "-v1", choice);
+    }
+    const price = (state, id = "stundenplus") => state.rewards.find(reward => reward.id === id).cost;
+    assert.equal(price(await state(contributor)), 400);
+    assert.equal(price(await state(peer)), 200);
+    await contributor("/api/redeem", { reward: "stundenplus", cost: 200 }, 409);
+    const secondPlus = (await contributor("/api/redeem", { reward: "stundenplus", cost: 400 })).state;
+    assert.equal(secondPlus.requests[0].cost, 400);
+    assert.equal(secondPlus.balance, 600);
+    await recoveryBrowser("/api/status", { id: secondPlus.requests[0].id, status: "approved" });
+    assert.equal(price(await state(contributor)), 400);
+    await recoveryBrowser("/api/status", { id: secondPlus.requests[0].id, status: "used" });
+    const nextPrices = await state(contributor);
+    assert.equal(price(nextPrices), 600);
+    assert.equal(price(nextPrices, "hausaufgabenjoker"), 1000);
+    assert.deepEqual(nextPrices.funds.map(fund => fund.target), [21000, 10000]);
+    const thirdPlus = (await contributor("/api/redeem", { reward: "stundenplus", cost: 600 })).state;
+    assert.equal(thirdPlus.requests[0].cost, 600);
+    assert.equal(thirdPlus.balance, 0);
   } catch (error) {
     if (instance) console.error(instance.log());
     throw error;

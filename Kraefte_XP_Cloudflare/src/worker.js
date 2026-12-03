@@ -259,6 +259,17 @@ async function snapshot(db, account) {
   ]);
   const { earned, spent } = scores.results[0];
   const states = new Map(progress.results.map(row => [row.task_id, row]));
+  const usedByReward = new Map();
+  for (const request of requests.results) {
+    if (request.status === "used") {
+      usedByReward.set(request.reward_id, (usedByReward.get(request.reward_id) ?? 0) + 1);
+    }
+  }
+  const pricedRewards = rewards.map(reward => ({
+    ...reward,
+    baseCost: reward.cost,
+    cost: reward.cost * (1 + (usedByReward.get(reward.id) ?? 0))
+  }));
   let partnerStates;
   if (pair) {
     const records = await db.prepare(`
@@ -267,7 +278,7 @@ async function snapshot(db, account) {
     partnerStates = new Map(records.results.map(row => [row.task_id, row]));
   }
   return { role: "student", name: account.name, class_name: account.class_name, earned,
-    balance: earned - spent, requests: requests.results, rewards, funds: classFunds(donations.results, key),
+    balance: earned - spent, requests: requests.results, rewards: pricedRewards, funds: classFunds(donations.results, key),
     pair: pair ? { name: pair.name, book: pair.book_id } : null,
     tasks: tasks.map(original => {
       const task = taskForClass(original, key);
@@ -417,14 +428,22 @@ async function taskAction(db, account, body) {
 async function redeem(db, id, body) {
   const reward = rewards.find(item => item.id === body.reward);
   if (!reward) throw new Problem(404, "Diese Prämie gibt es nicht.");
+  const expectedCost = body.cost ?? reward.cost;
+  if (!Number.isSafeInteger(expectedCost) || expectedCost < 1) throw new Problem(400, "Ungültiger Preis.");
   const result = await db.prepare(`
+    WITH price AS (
+      SELECT ?4 * (1 + COUNT(*)) AS cost
+      FROM redemptions WHERE account_id = ?1 AND reward_id = ?2 AND status = 'used'
+    )
     INSERT INTO redemptions (account_id, reward_id, label, cost, status)
-    SELECT ?1, ?2, ?3, ?4, 'pending' FROM (${totalsSql})
-    WHERE earned - spent >= ?4 AND NOT EXISTS (
+    SELECT ?1, ?2, ?3, price.cost, 'pending' FROM (${totalsSql}) CROSS JOIN price
+    WHERE earned - spent >= price.cost AND price.cost = ?5 AND NOT EXISTS (
       SELECT 1 FROM redemptions WHERE account_id = ?1 AND reward_id = ?2 AND status IN ('pending', 'approved')
     )
-  `).bind(id, reward.id, reward.label, reward.cost).run();
-  if (!result.meta.changes) throw new Problem(409, "Das Guthaben reicht nicht oder diese Prämie ist bereits offen.");
+  `).bind(id, reward.id, reward.label, reward.cost, expectedCost).run();
+  if (!result.meta.changes) {
+    throw new Problem(409, "Anfrage nicht möglich. Aktualisiere den Shop und prüfe Preis, Guthaben und offene Einlösungen.");
+  }
   return "Anfrage gesendet. Die XP sind reserviert.";
 }
 

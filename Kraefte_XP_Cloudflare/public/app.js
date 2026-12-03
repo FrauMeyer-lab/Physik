@@ -315,7 +315,8 @@ function shopView(state) {
       const label = active ? "Einlösung läuft" : state.balance < item.cost
         ? xp(item.cost - state.balance) + " fehlen" : "Für " + xp(item.cost) + " anfragen";
       dialog.append(element("p", item.description),
-        button(label, () => { dialog.close(); update("redeem", { reward: item.id }); },
+        element("p", "Nach jeder Einlösung steigt dein Preis für diese Prämie um " + xp(item.baseCost) + ".", "muted"),
+        button(label, () => { dialog.close(); update("redeem", { reward: item.id, cost: item.cost }); },
           { disabled: active || state.balance < item.cost }), close);
     }
     dialog.showModal();
