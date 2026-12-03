@@ -134,6 +134,8 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     await redeem(mia, "hausaufgabenjoker", 409);
 
     const tasks = (await state(mia)).tasks;
+    const plasticsTasks = tasks.filter(task => task.book === "chem-kunststoffe");
+    assert.equal(plasticsTasks.reduce((sum, task) => sum + task.possible, 0), 200);
     assert.deepEqual((await state(mia)).rewards.map(({ id, cost }) => [id, cost]),
       [["stundenplus", 200], ["hausaufgabenjoker", 1000], ["partnerwahl", 100], ["sitzplatzwahl", 150], ["einzelbonbon", 200]]);
     const doTask = (index, action, extra = {}) => mia("/api/task", { task: tasks[index].id, action, ...extra });

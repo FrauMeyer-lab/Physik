@@ -1,8 +1,10 @@
 import workbook from "./aufgaben.json";
 import { chemistryPractice } from "./chemie-aufgaben.js";
 
+const reducedXpBooks = new Set(["chem-substitution", "chem-addition", "chem-kunststoffe"]);
+
 function check(book, id, titel, frage, auswahl, richtig, hilfen, loesung) {
-  const xp = book === "chem-substitution" || book === "chem-addition" ? 40 : 200;
+  const xp = reducedXpBooks.has(book) ? 40 : 200;
   return { book, id: book + "-" + id + "-v1", titel, frage, auswahl, richtig, xp, hilfen, loesung };
 }
 
