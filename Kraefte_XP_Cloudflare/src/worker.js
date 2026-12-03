@@ -16,7 +16,7 @@ const rewards = [
     description: "Frag bei Frau Meyer eine Süßigkeit für dich an." }
 ];
 const fundOptions = [
-  { id: "kuchen", label: "Kuchen für die Klasse", target: 21000 },
+  { id: "kuchen", label: "Kuchen für die Klasse", target: 21000, secondTarget: 42000 },
   { id: "suessigkeiten", label: "Süßigkeiten für die Klasse", target: 10000 }
 ];
 const pagesOrigin = "https://fraumeyer-lab.github.io";
@@ -181,9 +181,12 @@ function taskForClass(task, className) {
 }
 
 function classFunds(rows, key) {
-  return fundOptions.map(fund => ({
-    ...fund, raised: rows.find(row => row.class_key === key && row.fund_id === fund.id)?.raised ?? 0
-  }));
+  return fundOptions.map(({ id, label, target, secondTarget }) => {
+    const total = rows.find(row => row.class_key === key && row.fund_id === id)?.raised ?? 0;
+    if (!secondTarget) return { id, label, target, raised: total };
+    if (total < target) return { id, label, target, raised: total, round: 1 };
+    return { id, label, target: secondTarget, raised: total - target, round: 2 };
+  });
 }
 
 async function activePair(db, account) {
@@ -295,18 +298,22 @@ async function snapshot(db, account) {
 
 async function donate(db, account, body) {
   const fund = fundOptions.find(item => item.id === body.fund);
-  if (!fund || !Number.isSafeInteger(body.amount) || body.amount < 1 || body.amount > fund.target ||
+  const round = body.round ?? 1;
+  const target = round === 1 ? fund?.target : round === 2 ? fund?.secondTarget : undefined;
+  if (!target || !Number.isSafeInteger(body.amount) || body.amount < 1 || body.amount > target ||
       typeof body.reference !== "string" || !/^[0-9a-f-]{36}$/.test(body.reference)) {
     throw new Problem(400, "Gib einen ganzen XP-Betrag für einen Klassentopf ein.");
   }
+  const offset = round === 2 ? fund.target : 0;
   const result = await db.prepare(`
+    WITH fund_total AS (
+      SELECT COALESCE(SUM(amount), 0) AS raised FROM donations WHERE class_key = ?2 AND fund_id = ?3
+    )
     INSERT INTO donations (account_id, class_key, fund_id, amount, reference)
-    SELECT ?1, ?2, ?3, ?4, ?5 FROM (${totalsSql})
-    WHERE earned - spent >= ?4 AND ?4 <= ?6 - COALESCE((
-      SELECT SUM(amount) FROM donations WHERE class_key = ?2 AND fund_id = ?3
-    ), 0)
+    SELECT ?1, ?2, ?3, ?4, ?5 FROM (${totalsSql}) CROSS JOIN fund_total
+    WHERE earned - spent >= ?4 AND raised >= ?6 AND raised + ?4 <= ?6 + ?7
     ON CONFLICT (account_id, reference) DO NOTHING
-  `).bind(account.id, classKey(account.class_name), fund.id, body.amount, body.reference, fund.target).run();
+  `).bind(account.id, classKey(account.class_name), fund.id, body.amount, body.reference, offset, target).run();
   if (!result.meta.changes) {
     const existing = await db.prepare(`
       SELECT fund_id, amount FROM donations WHERE account_id = ? AND reference = ?

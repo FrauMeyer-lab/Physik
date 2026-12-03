@@ -233,6 +233,9 @@ function fundProgress(fund) {
   bar.max = fund.target;
   bar.value = fund.raised;
   bar.setAttribute("aria-label", fund.label);
+  if (fund.round) {
+    node.append(element("p", fund.round === 1 ? "Erster Kuchen" : "Erstes Ziel erreicht · Zweiter Kuchen", "muted"));
+  }
   node.append(element("strong", xp(fund.raised) + " von " + xp(fund.target)), bar);
   if (fund.raised >= fund.target) node.append(element("p", "Ziel erreicht!", "fund-complete"));
   return node;
@@ -292,7 +295,7 @@ function shopView(state) {
           donate.disabled = true;
           run(async () => {
             try {
-              const result = await api("donate", { fund: item.id, amount: input.valueAsNumber, reference });
+              const result = await api("donate", { fund: item.id, amount: input.valueAsNumber, reference, round: item.round });
               dialog.close();
               render(result.state);
               notify(result.message);
@@ -304,7 +307,7 @@ function shopView(state) {
         });
         dialog.append(form);
       } else {
-        if (state.balance === 0 && item.raised < item.target) {
+        if (state.balance <= 0 && item.raised < item.target) {
           dialog.append(element("p", "Zum Spenden brauchst du verfügbare XP."));
         }
         dialog.append(close);
@@ -339,7 +342,7 @@ function shopView(state) {
   for (const fund of state.funds) {
     const tile = element("article", "", "fund-tile");
     tile.append(element("h3", fund.label), fundProgress(fund),
-      button("Spenden", () => showItem(fund), { quiet: true }));
+      button("Spenden", () => showItem(fund), { quiet: true, disabled: fund.raised >= fund.target }));
     funds.append(tile);
   }
   box.append(display, funds, historyView(state), dialog);

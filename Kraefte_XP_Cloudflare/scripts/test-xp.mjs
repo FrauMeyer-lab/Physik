@@ -354,6 +354,27 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     const thirdPlus = (await contributor("/api/redeem", { reward: "stundenplus", cost: 600 })).state;
     assert.equal(thirdPlus.requests[0].cost, 600);
     assert.equal(thirdPlus.balance, 0);
+
+    const cakeBudget = spawnSync(process.execPath, [cli, "d1", "execute", "DB", "--local", "--config", config,
+      "--persist-to", databaseDir, "--command",
+      `INSERT INTO progress (account_id, task_id, solved, earned) VALUES (${studentRecord.id}, 'cake-test-budget', 1, 65000)`
+    ], { env, encoding: "utf8", timeout: 60000 });
+    assert.equal(cakeBudget.status, 0, cakeBudget.stdout + cakeBudget.stderr);
+    const donateCake = (round, amount, status = 200, reference = crypto.randomUUID()) =>
+      contributor("/api/donate", { fund: "kuchen", round, amount, reference }, status);
+    await donateCake(2, 1, 409);
+    await donateCake(1, 20921, 409);
+    const finalFirstRoundReference = crypto.randomUUID();
+    const firstCake = (await donateCake(1, 20920, 200, finalFirstRoundReference)).state.funds[0];
+    assert.deepEqual([firstCake.round, firstCake.raised, firstCake.target], [2, 0, 42000]);
+    await donateCake(1, 20920, 200, finalFirstRoundReference);
+    await donateCake(1, 1, 409);
+    assert.equal((await donateCake(2, 41000)).state.funds[0].raised, 41000);
+    await donateCake(2, 1001, 409);
+    await donateCake(2, 1000);
+    await donateCake(2, 1, 409);
+    const updatedClass = (await state(recoveryBrowser)).fundsByClass.find(group => group.name === "7a");
+    assert.deepEqual(updatedClass.funds.map(fund => [fund.raised, fund.target]), [[42000, 42000], [22, 10000]]);
   } catch (error) {
     if (instance) console.error(instance.log());
     throw error;
