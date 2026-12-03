@@ -278,6 +278,11 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     const chemistry = firstProgress.tasks.filter(task => task.book.startsWith("chem-"));
     assert.equal(chemistry.length, 35);
     assert.equal(new Set(chemistry.map(task => task.book)).size, 7);
+    for (const book of ["chem-substitution", "chem-addition"]) {
+      const exercises = chemistry.filter(task => task.book === book);
+      assert.equal(exercises.length, 5);
+      assert.ok(exercises.every(task => task.xp === 40 && task.possible === 40));
+    }
     const firstChem = await firstSolo("/api/task", { task: "chem-stoffgemische-muelsi-v1", action: "answer", answer: 1 });
     assert.equal(firstChem.state.earned, 246);
     assert.equal(firstChem.state.tasks[0].earned, 7.5);

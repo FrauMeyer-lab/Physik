@@ -2,7 +2,8 @@ import workbook from "./aufgaben.json";
 import { chemistryPractice } from "./chemie-aufgaben.js";
 
 function check(book, id, titel, frage, auswahl, richtig, hilfen, loesung) {
-  return { book, id: book + "-" + id + "-v1", titel, frage, auswahl, richtig, xp: 200, hilfen, loesung };
+  const xp = book === "chem-substitution" || book === "chem-addition" ? 40 : 200;
+  return { book, id: book + "-" + id + "-v1", titel, frage, auswahl, richtig, xp, hilfen, loesung };
 }
 
 export const tasks = [

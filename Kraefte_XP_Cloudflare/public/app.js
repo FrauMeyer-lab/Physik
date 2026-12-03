@@ -330,7 +330,7 @@ function portalView(state) {
   const catalog = lessonCatalog.content.cloneNode(true);
   if (state.role === "teacher") {
     for (const cardLink of catalog.querySelectorAll('a[href^="/lesson?"]')) {
-      const selection = new URL(cardLink.href);
+      const selection = new URL(cardLink.getAttribute("href"), location.origin);
       const book = books.find(item => selection.searchParams.get("book") === item.id);
       const section = selection.searchParams.get("abschnitt");
       if (book) cardLink.href = book.file ? bookAddress(book) + (section ? "#" + section : "") : "/kraefte-ohne-xp";
