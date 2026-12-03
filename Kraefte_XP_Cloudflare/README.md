@@ -1,6 +1,6 @@
 # Kräfte · XP-Konto für Klasse 7
 
-Die GitHub-Startseite bietet die Anmeldung per persönlichem Code und einen Gastzugang. Nach der Anmeldung liegen das XP-Konto, die Lernhefte mit XP-Aufgaben und der Marktstand unter derselben Cloudflare-Adresse. D1 speichert Konten, Aufgabenfortschritt, XP, Prämien und Spenden.
+Die GitHub-Startseiten für Physik und Chemie bieten die Anmeldung per persönlichem Code und einen Gastzugang. Nach der Anmeldung liegen beide Fachportale, die Lernhefte mit XP-Aufgaben und der gemeinsame Marktstand unter derselben Cloudflare-Adresse. D1 speichert Konten, Aufgabenfortschritt, XP, Prämien und Spenden.
 
 ## Als Lehrkraft
 
@@ -16,7 +16,7 @@ Mit einem einmaligen Einrichtungslink kann die Lehrkraft ihren Code direkt im Le
 
 Ohne Tipp gibt es 100 Prozent, nach Tipp 1 noch 70 Prozent und nach Tipp 2 noch 40 Prozent. Wird vorher die Musterlösung geöffnet, gibt es für diese Aufgabe 0 XP. Nach der ersten richtigen Antwort bleiben die XP gespeichert und die Musterlösung wird zum Nachlesen angezeigt.
 
-Die Kräfte-Aufgaben liegen unter `src/aufgaben.json`. `src/checks.js` enthält fünf zentrale XP-Aufgaben je weiterem Heft. Das vorhandene Lernmaterial wird eingeblendet. Die vergebenen XP fließen unabhängig vom Heft ins gleiche Guthaben. Neue Aufgaben brauchen eindeutige IDs, damit frühere Lösungen erhalten bleiben.
+Die Kräfte-Aufgaben liegen unter `src/aufgaben.json`. Die weiteren Aufgaben stehen in `src/checks.js` und `src/chemie-aufgaben.js`. Das vorhandene Lernmaterial wird eingeblendet. Die vergebenen XP fließen fachübergreifend ins gleiche Guthaben. Neue Aufgaben brauchen eindeutige IDs, damit frühere Lösungen erhalten bleiben.
 
 Im Shop kostet ein Stundenplus 200 XP, ein Hausaufgabenjoker 1.000 XP, freie Partnerwahl 100 XP, Sitzplatzwahl für eine Stunde 150 XP und „Süßigkeit für Dich“ 200 XP. Jede Klasse hat einen Kuchentopf mit Ziel 21.000 XP und einen Süßigkeitentopf mit Ziel 10.000 XP. Kinder geben einen ganzen XP-Betrag ein. Spenden dürfen das eigene Guthaben und den Restbetrag des Topfes nicht überschreiten. Die Lehrkraft sieht beide Fortschrittsbalken je Klasse.
 

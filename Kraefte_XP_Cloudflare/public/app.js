@@ -1,4 +1,4 @@
-import { books, physikUrl } from "./catalog.js";
+import { books, chemieUrl, physikUrl } from "./catalog.js";
 
 const view = document.querySelector("#view");
 const login = document.querySelector("#login");
@@ -10,6 +10,10 @@ const lessonCatalog = document.querySelector("#lesson-catalog");
 const parameters = new URLSearchParams(location.search);
 const page = location.pathname;
 const selectedBook = books.find(book => book.id === parameters.get("book"));
+const chemistry = page.startsWith("/chemie") || selectedBook?.subject === "chemie" || parameters.get("fach") === "chemie";
+const subject = chemistry ? "Chemie" : "Physik";
+const home = chemistry ? "/chemie" : "/portal";
+const bookAddress = book => (book.subject === "chemie" ? chemieUrl : physikUrl) + book.file;
 const format = new Intl.NumberFormat("de-DE");
 const xp = value => format.format(value) + " XP";
 let busy = false;
@@ -299,7 +303,7 @@ function shopView(state) {
 function portalView(state) {
   const box = element("div");
   if (!lessonCatalog) {
-    box.append(link("Zur persönlichen Physik-Startseite", "/portal", "page-link"));
+    box.append(link("Zur persönlichen " + subject + "-Startseite", home, "page-link"));
     return box;
   }
   const grid = element("div", "", "grid xp-cards");
@@ -320,14 +324,16 @@ function portalView(state) {
   cover.append(image);
   const body = element("div", "", "card-body");
   body.append(element("h2", "XP-Shop"), element("p", "Prämien und Klassentöpfe"),
-    link("Marktstand öffnen", "/shop", "card-link"));
+    link("Marktstand öffnen", chemistry ? "/shop?fach=chemie" : "/shop", "card-link"));
   market.append(cover, body);
   grid.append(account, market);
   const catalog = lessonCatalog.content.cloneNode(true);
   if (state.role === "teacher") {
-    for (const cardLink of catalog.querySelectorAll(".card-link")) {
-      const book = books.find(item => cardLink.getAttribute("href") === "/lesson?book=" + item.id);
-      if (book) cardLink.href = book.file ? physikUrl + book.file : "/kraefte-ohne-xp";
+    for (const cardLink of catalog.querySelectorAll('a[href^="/lesson?"]')) {
+      const selection = new URL(cardLink.href);
+      const book = books.find(item => selection.searchParams.get("book") === item.id);
+      const section = selection.searchParams.get("abschnitt");
+      if (book) cardLink.href = book.file ? bookAddress(book) + (section ? "#" + section : "") : "/kraefte-ohne-xp";
     }
   }
   box.append(grid, catalog);
@@ -385,7 +391,10 @@ function lessonView(state, book) {
     const iframe = element("iframe");
     iframe.title = book.title;
     iframe.loading = "lazy";
-    iframe.src = physikUrl + book.file;
+    const fragment = parameters.get("abschnitt");
+    const resource = new URL(bookAddress(book));
+    if (fragment && /^[a-z0-9-]+$/.test(fragment)) resource.hash = fragment;
+    iframe.src = resource.href;
     reader.append(iframe);
     const external = link("Material in neuem Tab öffnen", iframe.src, "page-link");
     external.target = "_blank";
@@ -501,7 +510,7 @@ function render(state) {
   logout.hidden = !state;
   if (title) {
     title.textContent = page === "/shop" ? "XP-Shop" : selectedBook?.title || "Physik lernen";
-    document.title = title.textContent + " · Physik";
+    document.title = title.textContent + " · " + subject;
   }
   if (!state) {
     subtitle.textContent = "Melde dich mit deinem persönlichen Code an.";
@@ -519,6 +528,9 @@ function render(state) {
       return;
     }
     view.replaceChildren(replacement);
+    if (location.hash === "#xp-aufgaben") {
+      requestAnimationFrame(() => view.querySelector("#xp-aufgaben")?.scrollIntoView());
+    }
     return;
   }
   view.replaceChildren(teacher ? teacherView(state) : page === "/shop" ? shopView(state) : portalView(state));
@@ -533,6 +545,14 @@ login.addEventListener("submit", event => {
     notify("");
   });
 });
+
+if (chemistry && title) {
+  const brand = document.querySelector(".site-header .subject");
+  brand.textContent = "Chemie lernen";
+  brand.href = home;
+  const guest = login.querySelector(".page-link");
+  guest.href = chemieUrl + "?ohne-xp=1";
+}
 
 logout.addEventListener("click", () => run(async () => {
   await api("logout", {});

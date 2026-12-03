@@ -492,7 +492,7 @@ async function readBody(request, url) {
 
 function secured(response, { api = false, cookie, portal = false } = {}) {
   const headers = new Headers(response.headers);
-  const images = portal ? `; img-src 'self' ${pagesOrigin}` : "";
+  const images = portal ? `; img-src 'self' ${pagesOrigin} data:` : "";
   headers.set("Content-Security-Policy", `default-src 'self'; frame-src ${pagesOrigin}; frame-ancestors 'none'; form-action 'self'; base-uri 'none'${images}`);
   headers.set("Referrer-Policy", "no-referrer");
   headers.set("X-Content-Type-Options", "nosniff");
@@ -508,11 +508,12 @@ export default {
     if (path === "/start" && request.method === "POST") {
       if (request.headers.get("Origin") !== pagesOrigin ||
           request.headers.get("Content-Type")?.split(";")[0] !== "application/x-www-form-urlencoded") {
-        return secured(new Response("Öffne die Anmeldung über die Physik-Startseite.", { status: 403 }));
+        return secured(new Response("Öffne die Anmeldung über die Physik- oder Chemie-Startseite.", { status: 403 }));
       }
       const redirect = (target, cookie) => secured(new Response(null, {
         status: 303, headers: { Location: new URL(target, url).href }
       }), { api: true, cookie });
+      let destination = "/portal";
       try {
         const reader = request.body?.getReader();
         let body = "";
@@ -529,14 +530,16 @@ export default {
           }
           body += decoder.decode();
         }
-        const { cookie } = await signIn(request, url, env, { code: new URLSearchParams(body).get("code") });
-        return redirect("/portal", cookie);
+        const fields = new URLSearchParams(body);
+        if (fields.get("subject") === "chemie") destination = "/chemie";
+        const { cookie } = await signIn(request, url, env, { code: fields.get("code") });
+        return redirect(destination, cookie);
       } catch (error) {
-        return redirect(error instanceof Problem && error.status < 500 ? "/portal?login=invalid" : "/portal?login=unavailable");
+        return redirect(destination + (error instanceof Problem && error.status < 500 ? "?login=invalid" : "?login=unavailable"));
       }
     }
     if (!path.startsWith("/api/")) {
-      const portal = path === "/" || path === "/portal" || path === "/portal.html";
+      const portal = ["/", "/portal", "/portal.html", "/chemie", "/chemie.html"].includes(path);
       const assetPath = path === "/" ? "/portal" : ["/shop", "/lesson"].includes(path) ? "/" : null;
       const shell = assetPath ? new Request(new URL(assetPath, url), request) : request;
       return secured(await env.ASSETS.fetch(shell), { portal });

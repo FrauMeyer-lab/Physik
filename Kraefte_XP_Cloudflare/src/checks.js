@@ -1,4 +1,5 @@
 import workbook from "./aufgaben.json";
+import { chemistryPractice } from "./chemie-aufgaben.js";
 
 function check(book, id, titel, frage, auswahl, richtig, hilfen, loesung) {
   return { book, id: book + "-" + id + "-v1", titel, frage, auswahl, richtig, xp: 200, hilfen, loesung };
@@ -6,6 +7,7 @@ function check(book, id, titel, frage, auswahl, richtig, hilfen, loesung) {
 
 export const tasks = [
   ...workbook.aufgaben.map(task => ({ ...task, book: "kraefte" })),
+  ...chemistryPractice.flatMap(([book, entries]) => entries.map(entry => check(book, ...entry))),
   check("bewegungen", "tempo", "Tempo berechnen", "Eine Läuferin legt 120 m in 20 s zurück. Wie groß ist ihre durchschnittliche Geschwindigkeit?",
     ["2,4 m/s", "6 m/s", "24 m/s"], 1,
     ["Teile die Strecke durch die Zeit.", "Rechne 120 m : 20 s."], "120 m : 20 s = 6 m/s."),

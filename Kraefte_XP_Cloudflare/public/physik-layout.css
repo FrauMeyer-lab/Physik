@@ -11,24 +11,6 @@
     @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.card,.hero-link{transition:none}}
     .cover-frame{aspect-ratio:2.2;overflow:hidden;background:#263b2d}.cover-frame img{width:100%;height:100%;display:block;object-fit:cover;object-position:68% 20%}
     
-.personal-portal .card-top { margin-bottom: 0; }
-.personal-portal main { padding-top: 40px; }
-.personal-portal #subtitle { margin: 0 0 .7rem; }
-.personal-portal .xp-cards { margin-bottom: 42px; }
-.personal-portal .xp-cards .card { min-height: 0; }
-.personal-portal .xp-cards .card-body { gap: .55rem; }
-.personal-portal .xp-cards .card h2 { font-size: 1.55rem; margin: 0; line-height: 1.2; letter-spacing: -.04em; }
-.personal-portal .xp-cards .card p { margin: 0; }
-.personal-portal .xp-cards .card img { object-position: center 42%; }
-.personal-portal .metric { background: var(--note); color: var(--note-strong); }
-.personal-portal #lehrkraft { margin-top: 45px; scroll-margin-top: 24px; }
-.personal-portal #lehrkraft .panel, .personal-portal .access-panel, .personal-portal button.quiet { background: var(--card); color: var(--ink); }
-.personal-portal #lehrkraft .fund-tile { background: var(--note); color: var(--note-ink); }
-.personal-portal .access-panel { padding: 1.25rem 1.4rem; border: 1px solid var(--line); border-radius: 1.05rem; }
-.personal-portal .access-actions { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; margin-bottom: .65rem; }
-.personal-portal .guest-button { display: inline-block; font-weight: 700; padding: .62rem .88rem; border: 1px solid var(--tag); border-radius: .6rem; text-decoration: none; }
-.personal-portal .theme-toggle { background: #ffffff16; }
-.personal-portal .theme-toggle:hover { background: #ffffff28; }
 .personal-portal .physik-deco-1 { background:linear-gradient(135deg,#163c59,#23695e);color:white }
 .personal-portal .physik-deco-2 { font-size:clamp(1.8rem,4vw,2.8rem);white-space:normal;line-height:1.1 }
 .personal-portal .physik-deco-3 { font-size:3rem }
@@ -37,4 +19,3 @@
 .personal-portal .physik-deco-6 { border-color:#a8d8ea55;color:#e8f4ff }
 .personal-portal .physik-deco-7 { background:linear-gradient(135deg,#133d34,#28755a);color:#effbf4 }
 .personal-portal .physik-deco-8 { border-color:#b8f0dc77;color:#effbf4 }
-.personal-portal .xp-cover { aspect-ratio: auto; height: 118px; }

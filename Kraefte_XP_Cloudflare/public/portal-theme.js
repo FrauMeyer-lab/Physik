@@ -1,7 +1,8 @@
 const toggle = document.querySelector("#theme-toggle");
+const themeKey = document.body.dataset.themeKey || "physik-theme";
 let theme = "light";
 try {
-  if (localStorage.getItem("physik-theme") === "dark") theme = "dark";
+  if (localStorage.getItem(themeKey) === "dark") theme = "dark";
 } catch { /* The theme can still be changed for this visit. */ }
 
 function showTheme() {
@@ -14,7 +15,7 @@ function showTheme() {
 
 toggle.addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
-  try { localStorage.setItem("physik-theme", theme); } catch { /* Keep the current theme. */ }
+  try { localStorage.setItem(themeKey, theme); } catch { /* Keep the current theme. */ }
   showTheme();
 });
 showTheme();

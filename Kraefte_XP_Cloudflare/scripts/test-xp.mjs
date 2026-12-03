@@ -117,6 +117,13 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     const githubSession = githubStart.headers.get("set-cookie").split(";")[0];
     const portalAccount = await fetch(instance.base + "/api/state", { headers: { Cookie: githubSession } });
     assert.equal((await portalAccount.json()).name, "Mia K.");
+    const chemStart = await fetch(instance.base + "/start", {
+      method: "POST", redirect: "manual", headers: { Origin: "https://fraumeyer-lab.github.io" },
+      body: new URLSearchParams({ code: miaCode, subject: "chemie" })
+    });
+    assert.equal(chemStart.status, 303);
+    assert.equal(chemStart.headers.get("location"), instance.base + "/chemie");
+    assert.match(await teacher("/chemie"), /Chemie verstehen/);
     assert.match(await teacher("/shop"), /Physik lernen/);
     assert.match(await teacher("/lesson?book=bewegungen"), /Physik lernen/);
     await login(second, secondCode);
@@ -267,6 +274,14 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     assert.equal(partnerProgress.earned, 16);
     await team("/api/pair-end", {});
     await team("/api/task", { mode: "pair", task: tasks[0].id, action: "answer", answer: 0 }, 409);
+
+    const chemistry = firstProgress.tasks.filter(task => task.book.startsWith("chem-"));
+    assert.equal(chemistry.length, 35);
+    assert.equal(new Set(chemistry.map(task => task.book)).size, 7);
+    const firstChem = await firstSolo("/api/task", { task: "chem-stoffgemische-muelsi-v1", action: "answer", answer: 1 });
+    assert.equal(firstChem.state.earned, 246);
+    assert.equal(firstChem.state.tasks[0].earned, 7.5);
+    assert.ok(firstChem.state.tasks.find(task => task.id === "chem-stoffgemische-muelsi-v1").solved);
   } catch (error) {
     if (instance) console.error(instance.log());
     throw error;
