@@ -173,13 +173,23 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     await mia("/api/logout", {});
     await mia("/api/state", undefined, 401);
 
-    const studentId = (await state(teacher)).students.find(person => person.name === "Mia K.").id;
-    const rotated = (await teacher("/api/student-code", { id: studentId })).code;
+    const studentRecord = (await state(teacher)).students.find(person => person.name === "Mia K.");
+    const offer = { id: studentRecord.id, version: studentRecord.code_version };
+    const rotation = await teacher("/api/student-code", offer);
+    const rotated = rotation.code;
+    assert.deepEqual(rotation.student, {
+      id: studentRecord.id,
+      name: "Mia K.",
+      class_name: "7a",
+      code_version: studentRecord.code_version + 1
+    });
+    await teacher("/api/student-code", offer, 409);
+    const pastedCode = rotated.toLowerCase().replaceAll("-", " – ");
     await anotherDevice("/api/state", undefined, 401);
     await login(mia, miaCode, 401);
     await instance.stop();
     instance = await startWorker(await availablePort(), databaseDir, env);
-    const restored = await login(device(instance.base), rotated);
+    const restored = await login(device(instance.base), pastedCode);
     assert.equal(restored.earned, 252);
     assert.equal(restored.balance, 52);
     assert.equal(restored.requests[0].status, "used");

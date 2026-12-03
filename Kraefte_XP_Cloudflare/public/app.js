@@ -128,19 +128,13 @@ function showIssuedCode(student, code) {
 function update(path, payload) {
   run(async () => {
     const data = await api(path, payload);
-    let student;
-    if (data.code && data.state?.role === "teacher") {
-      student = path === "student-code"
-        ? data.state.students.find(item => item.id === payload.id)
-        : data.state.students.find(item => item.name === payload.name && item.class_name === payload.class_name);
-      if (student) issuedStudentCodes.set(student.id, data.code);
+    const { code, student } = data;
+    if (code && student) {
+      issuedStudentCodes.set(student.id, { code, version: student.code_version });
     }
     render(data.state);
     notify(data.message);
-    if (data.code) {
-      message.append(" Persönlicher Code zum Weitergeben: ", element("code", data.code));
-      if (student) showIssuedCode(student, data.code);
-    }
+    if (code && student) showIssuedCode(student, code);
   });
 }
 
@@ -514,12 +508,13 @@ function teacherView(state) {
       const codeCell = element("td");
       const reset = button("Neuer Code", () => {
         if (window.confirm("Neuen Code für " + student.name + " erstellen? Der bisherige Code wird ungültig.")) {
-          update("student-code", { id: student.id });
+          update("student-code", { id: student.id, version: student.code_version });
         }
       }, { quiet: true });
       reset.setAttribute("aria-label", "Neuer Code für " + student.name);
       codeCell.append(reset);
-      if (issuedStudentCodes.has(student.id)) codeCell.append(codeDisplay(issuedStudentCodes.get(student.id)));
+      const issued = issuedStudentCodes.get(student.id);
+      if (issued && issued.version === student.code_version) codeCell.append(codeDisplay(issued.code));
       row.append(codeCell);
     }
     wrap.append(table);

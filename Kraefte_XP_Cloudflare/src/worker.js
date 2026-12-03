@@ -21,6 +21,8 @@ const pagesOrigin = "https://fraumeyer-lab.github.io";
 const hintFactors = [100, 70, 40];
 const sessionAge = 8 * 60 * 60;
 const codePattern = /^[\x21-\x7e]{22,128}$/;
+const studentAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const studentCodePattern = /^XP[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{26}$/;
 const encoder = new TextEncoder();
 const unauthorized = "Bitte melde dich mit deinem persönlichen Code an.";
 const totalsSql = `
@@ -40,6 +42,21 @@ class Problem extends Error {
 function randomCode(bytes) {
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes))))
     .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+function formatStudentCode(symbols) {
+  return "XP-" + symbols.match(/.{1,5}/g).join("-");
+}
+
+function randomStudentCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(26));
+  return formatStudentCode(Array.from(bytes, byte => studentAlphabet[byte & 31]).join(""));
+}
+
+function studentCodeInput(code) {
+  const withoutSpaces = code.replace(/[\s\u200B-\u200D\u2060]/g, "");
+  const compact = withoutSpaces.replace(/[-\u2010-\u2015\u2212]/g, "").toUpperCase();
+  return studentCodePattern.test(compact) ? formatStudentCode(compact.slice(2)) : withoutSpaces;
 }
 
 async function hash(value) {
@@ -88,16 +105,21 @@ async function accountFor(request, url, env) {
 
 async function signIn(request, url, env, body) {
   const code = typeof body.code === "string" ? body.code.trim() : "";
-  if (!codePattern.test(code)) throw new Problem(401, "Der Anmeldecode ist ungültig.");
-  const credential = await hash(code);
+  const studentCode = studentCodeInput(code);
+  if (!codePattern.test(code) && !codePattern.test(studentCode)) {
+    throw new Problem(401, "Der Anmeldecode ist ungültig.");
+  }
+  const credential = codePattern.test(code) ? await hash(code) : "";
+  const studentHash = studentCode === code ? credential : await hash(studentCode);
   const teacher = await env.DB.prepare("SELECT code_hash FROM accounts WHERE id = 1 AND role = 'teacher'").first();
   const teacherHash = teacher?.code_hash ?? await teacherCredential(env);
-  const isTeacher = teacherHash !== null &&
+  const isTeacher = credential && teacherHash !== null &&
     crypto.subtle.timingSafeEqual(encoder.encode(credential), encoder.encode(teacherHash));
   const result = await env.DB.prepare(`
-    SELECT id, role, name, class_name FROM accounts
-    WHERE (?1 = 1 AND role = 'teacher') OR (role = 'student' AND code_hash = ?2)
-  `).bind(isTeacher ? 1 : 0, credential).first();
+    SELECT id, role, name, class_name, code_hash FROM accounts
+    WHERE (?1 = 1 AND role = 'teacher') OR (role = 'student' AND code_hash IN (?2, ?3))
+    ORDER BY role = 'teacher' DESC, code_hash = ?2 DESC
+  `).bind(isTeacher ? 1 : 0, credential, studentHash).first();
   if (!result) {
     if (!teacherHash) throw new Problem(503, "Der Lehrkraft-Zugang ist noch nicht eingerichtet.");
     throw new Problem(401, "Der Anmeldecode ist ungültig.");
@@ -110,7 +132,7 @@ async function signIn(request, url, env, body) {
     env.DB.prepare(`
       INSERT INTO sessions (token_hash, account_id, credential_hash, expires)
       VALUES (?, ?, ?, unixepoch() + ?)
-    `).bind(await hash(token), result.id, credential, sessionAge)
+    `).bind(await hash(token), result.id, result.role === "teacher" ? credential : result.code_hash, sessionAge)
   ]);
   return { state: await snapshot(env.DB, result), cookie: sessionCookie(url, token, sessionAge).header };
 }
@@ -168,10 +190,13 @@ async function activePair(db, account) {
 async function joinPair(db, account, body) {
   if (!tasks.some(task => task.book === body.book)) throw new Problem(404, "Dieses Lernheft gibt es nicht.");
   const code = typeof body.code === "string" ? body.code.trim() : "";
-  if (!codePattern.test(code)) throw new Problem(400, "Gib den persönlichen Code der zweiten Person ein.");
+  const normalized = studentCodeInput(code);
+  if (!codePattern.test(normalized)) throw new Problem(400, "Gib den persönlichen Code der zweiten Person ein.");
+  const normalizedHash = await hash(normalized);
   const partner = await db.prepare(`
-    SELECT id, class_name, code_hash FROM accounts WHERE code_hash = ? AND role = 'student'
-  `).bind(await hash(code)).first();
+    SELECT id, class_name, code_hash FROM accounts WHERE code_hash IN (?1, ?2) AND role = 'student'
+    ORDER BY code_hash = ?1 DESC
+  `).bind(code === normalized ? normalizedHash : await hash(code), normalizedHash).first();
   if (!partner || partner.id === account.id || classKey(partner.class_name) !== classKey(account.class_name)) {
     throw new Problem(400, "Für den Partner-Modus braucht ihr zwei verschiedene Konten derselben Klasse.");
   }
@@ -187,7 +212,7 @@ async function snapshot(db, account) {
   if (account.role === "teacher") {
     const [accounts, requests, donations] = await db.batch([
       db.prepare(`
-        SELECT a.id, a.name, a.class_name,
+        SELECT a.id, a.name, a.class_name, a.code_version,
           COALESCE(p.earned, 0) AS earned,
           COALESCE(p.earned, 0) - COALESCE(r.spent, 0) - COALESCE(d.spent, 0) AS balance
         FROM accounts a
@@ -416,28 +441,39 @@ async function addStudent(db, body) {
   if ([name, className].some(value => !value || value.length > 40 || /[\p{Cc}\p{Cf}]/u.test(value))) {
     throw new Problem(400, "Gib einen Anzeigenamen und eine Klasse mit je maximal 40 Zeichen ein.");
   }
-  const code = randomCode(16);
+  const code = randomStudentCode();
   const identity = JSON.stringify([className.toLocaleLowerCase("de"), name.toLocaleLowerCase("de")]);
-  const result = await db.prepare(`
+  const student = await db.prepare(`
     INSERT INTO accounts (role, code_hash, name, class_name, identity_key)
     VALUES ('student', ?, ?, ?, ?)
     ON CONFLICT (identity_key) DO NOTHING
-  `).bind(await hash(code), name, className, identity).run();
-  if (!result.meta.changes) throw new Problem(409, "Dieser Anzeigename ist in dieser Klasse schon vergeben.");
-  return { code, message: "Konto erstellt." };
+    RETURNING id, name, class_name, code_version
+  `).bind(await hash(code), name, className, identity).first();
+  if (!student) throw new Problem(409, "Dieser Anzeigename ist in dieser Klasse schon vergeben.");
+  return { code, student, message: "Konto erstellt." };
 }
 
 async function replaceStudentCode(db, body) {
-  if (!Number.isSafeInteger(body.id)) throw new Problem(404, "Dieses Schülerkonto gibt es nicht.");
-  const code = randomCode(16);
+  if (!Number.isSafeInteger(body.id) || !Number.isSafeInteger(body.version) || body.version < 0) {
+    throw new Problem(409, "Aktualisiere die Übersicht, bevor du einen neuen Code erstellst.");
+  }
+  const code = randomStudentCode();
+  const newHash = await hash(code);
   const [update] = await db.batch([
-    db.prepare("UPDATE accounts SET code_hash = ? WHERE id = ? AND role = 'student'").bind(await hash(code), body.id),
     db.prepare(`
-      DELETE FROM sessions WHERE account_id = ? AND account_id IN (SELECT id FROM accounts WHERE role = 'student')
-    `).bind(body.id)
+      UPDATE accounts SET code_hash = ?, code_version = code_version + 1
+      WHERE id = ? AND role = 'student' AND code_version = ?
+      RETURNING id, name, class_name, code_version
+    `).bind(newHash, body.id, body.version),
+    db.prepare(`
+      DELETE FROM sessions WHERE account_id = ?1 AND account_id IN (
+        SELECT id FROM accounts WHERE id = ?1 AND role = 'student' AND code_hash = ?2
+      )
+    `).bind(body.id, newHash)
   ]);
-  if (!update.meta.changes) throw new Problem(404, "Dieses Schülerkonto gibt es nicht.");
-  return { code, message: "Neuer Code erstellt." };
+  const student = update.results[0];
+  if (!student) throw new Problem(409, "Das Schülerkonto wurde inzwischen geändert. Aktualisiere die Übersicht.");
+  return { code, student, message: "Neuer Code erstellt." };
 }
 
 async function mutate(db, account, path, body) {

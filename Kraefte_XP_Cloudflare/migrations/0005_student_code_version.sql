@@ -1,0 +1,1 @@
+ALTER TABLE accounts ADD COLUMN code_version INTEGER NOT NULL DEFAULT 0;
