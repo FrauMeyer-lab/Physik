@@ -388,9 +388,13 @@ function portalView(state) {
 function lessonView(state, book) {
   const box = element("div");
   const tasks = state.tasks.filter(task => task.book === book.id);
-  const learning = section("XP-Aufgaben", "");
+  const practice = tasks.length > 0 && tasks.every(task => task.xp === 0);
+  const learning = section(practice ? "Übungsaufgaben" : "XP-Aufgaben", "");
   learning.id = "xp-aufgaben";
   learning.dataset.lessonTasks = book.id;
+  if (practice) {
+    learning.append(element("p", "In Klasse 10 sammelst du XP mit Lernheften der Jahrgangsstufe 10. Hier kannst du ohne XP üben."));
+  }
   const done = tasks.filter(task => task.solved).length;
   const progress = element("progress", "", "progress");
   progress.max = tasks.length;
@@ -423,7 +427,9 @@ function lessonView(state, book) {
       input.value = "";
       update("pair", { book: book.id, code });
     });
-    pair.append(element("p", "Arbeitet am selben Gerät. Die gelösten Aufgaben zählen für beide, die XP werden geteilt."), form);
+    pair.append(element("p", practice
+      ? "Arbeitet am selben Gerät. Die gelösten Aufgaben zählen für beide."
+      : "Arbeitet am selben Gerät. Die gelösten Aufgaben zählen für beide, die XP werden geteilt."), form);
     context.append(walletView(state));
   }
   context.append(pair);
@@ -445,7 +451,7 @@ function lessonView(state, book) {
     external.target = "_blank";
     external.rel = "noopener";
     const navigation = element("div", "", "actions");
-    navigation.append(link("Zu den XP-Aufgaben", "#xp-aufgaben", "page-link"), external);
+    navigation.append(link(practice ? "Zu den Übungsaufgaben" : "Zu den XP-Aufgaben", "#xp-aufgaben", "page-link"), external);
     original.append(navigation, reader);
     box.append(original);
   }

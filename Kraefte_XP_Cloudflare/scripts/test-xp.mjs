@@ -299,6 +299,37 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     assert.equal(firstChem.state.earned, 246);
     assert.equal(firstChem.state.tasks[0].earned, 7.5);
     assert.ok(firstChem.state.tasks.find(task => task.id === "chem-stoffgemische-muelsi-v1").solved);
+
+    const tenthGrader = device(instance.base);
+    const tenthGradePeer = device(instance.base);
+    const makeTenthGrader = name => recoveryBrowser(studentPath, { name, class_name: "10a" });
+    const tenthGraderCode = (await makeTenthGrader("Kim")).code;
+    const tenthGradePeerCode = (await makeTenthGrader("Alex")).code;
+    const gradeTenState = await login(tenthGrader, tenthGraderCode);
+    await login(tenthGradePeer, tenthGradePeerCode);
+    const answer = (browser, task, choice) => browser("/api/task", { task, action: "answer", answer: choice });
+    for (const [task, choice] of [
+      [extra.id, 1],
+      ["chem-stoffgemische-muelsi-v1", 1],
+      ["chem-isopunkt-definition-v1", 1]
+    ]) {
+      assert.equal(gradeTenState.tasks.find(item => item.id === task).possible, 0);
+      const { state: result } = await answer(tenthGrader, task, choice);
+      assert.ok(result.tasks.find(item => item.id === task).solved);
+      assert.equal(result.earned, 0);
+    }
+
+    assert.equal((await answer(tenthGrader, "chem-kunststoffe-monomer-v1", 1)).state.earned, 40);
+    assert.equal((await answer(tenthGrader, "wurf-horizontal-v1", 0)).state.earned, 240);
+    await tenthGrader("/api/pair", { book: "energie", code: tenthGradePeerCode });
+    const { state: jointPractice } = await answer(tenthGrader, "energie-wind-v1", 1);
+    assert.equal(jointPractice.earned, 240);
+    assert.ok(jointPractice.tasks.find(task => task.id === "energie-wind-v1").solved);
+    assert.equal((await state(tenthGradePeer)).earned, 0);
+    assert.ok((await state(tenthGradePeer)).tasks.find(task => task.id === "energie-wind-v1").solved);
+    await tenthGrader("/api/pair", { book: "chem-kunststoffe", code: tenthGradePeerCode });
+    assert.equal((await answer(tenthGrader, "chem-kunststoffe-einheit-v1", 0)).state.earned, 260);
+    assert.equal((await state(tenthGradePeer)).earned, 20);
   } catch (error) {
     if (instance) console.error(instance.log());
     throw error;

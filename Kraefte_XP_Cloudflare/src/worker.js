@@ -1,6 +1,8 @@
 import { tasks } from "./checks.js";
+import { books } from "../public/catalog.js";
 
 const taskById = new Map(tasks.map(task => [task.id, task]));
+const gradeByBook = new Map(books.map(book => [book.id, book.grade]));
 const rewards = [
   { id: "stundenplus", label: "Stundenplus", cost: 200,
     description: "Bitte Frau Meyer um ein Plus für eine Unterrichtsstunde." },
@@ -173,6 +175,11 @@ function classKey(name) {
   return name.trim().normalize("NFC").toLocaleLowerCase("de");
 }
 
+function taskForClass(task, className) {
+  const tenthGrade = /^(?:(?:klasse|jahrgang|jg\.?)\s+)?10(?:$|[\s.-]|[a-z]$)/.test(className);
+  return tenthGrade && gradeByBook.get(task.book) !== 10 ? { ...task, xp: 0 } : task;
+}
+
 function classFunds(rows, key) {
   return fundOptions.map(fund => ({
     ...fund, raised: rows.find(row => row.class_key === key && row.fund_id === fund.id)?.raised ?? 0
@@ -262,7 +269,8 @@ async function snapshot(db, account) {
   return { role: "student", name: account.name, class_name: account.class_name, earned,
     balance: earned - spent, requests: requests.results, rewards, funds: classFunds(donations.results, key),
     pair: pair ? { name: pair.name, book: pair.book_id } : null,
-    tasks: tasks.map(task => {
+    tasks: tasks.map(original => {
+      const task = taskForClass(original, key);
       if (pair?.book_id !== task.book) return taskView(task, states.get(task.id));
       const first = states.get(task.id);
       const second = partnerStates.get(task.id);
@@ -350,8 +358,9 @@ async function pairTaskAction(db, account, task, body) {
 }
 
 async function taskAction(db, account, body) {
-  const task = taskById.get(body.task);
-  if (!task) throw new Problem(404, "Diese Aufgabe gibt es nicht.");
+  const original = taskById.get(body.task);
+  if (!original) throw new Problem(404, "Diese Aufgabe gibt es nicht.");
+  const task = taskForClass(original, classKey(account.class_name));
   const pair = await activePair(db, account);
   if (pair?.book_id === task.book) return pairTaskAction(db, account, task, body);
   if (body.mode === "pair") throw new Problem(409, "Der Partner-Modus ist beendet. Meldet euch erneut zusammen an.");
