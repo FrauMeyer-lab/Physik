@@ -4,7 +4,7 @@ import { books } from "../public/catalog.js";
 const taskById = new Map(tasks.map(task => [task.id, task]));
 const gradeByBook = new Map(books.map(book => [book.id, book.grade]));
 const rewards = [
-  { id: "stundenplus", label: "Stundenplus", cost: 200,
+  { id: "stundenplus", label: "Stundenplus", cost: 400,
     description: "Bitte Frau Meyer um ein Plus für eine Unterrichtsstunde." },
   { id: "hausaufgabenjoker", label: "Hausaufgabenjoker", cost: 1000,
     description: "Bitte Frau Meyer darum, einmal eine vereinbarte Hausaufgabe auszulassen." },
@@ -13,10 +13,12 @@ const rewards = [
   { id: "sitzplatzwahl", label: "Sitzplatzwahl", cost: 150,
     description: "Bitte Frau Meyer darum, deinen Sitzplatz für eine Unterrichtsstunde selbst zu wählen." },
   { id: "einzelbonbon", label: "Süßigkeit für Dich", cost: 200,
-    description: "Frag bei Frau Meyer eine Süßigkeit für dich an." }
+    description: "Frag bei Frau Meyer eine Süßigkeit für dich an." },
+  { id: "musikjoker", label: "Musikjoker", cost: 150,
+    description: "Höre in einer vereinbarten Einzelarbeitsphase 15 Minuten lang eigene Musik über Kopfhörer." }
 ];
 const fundOptions = [
-  { id: "kuchen", label: "Kuchen für die Klasse", target: 21000, secondTarget: 42000 },
+  { id: "kuchen", label: "Kuchen für die Klasse", target: 21000 },
   { id: "suessigkeiten", label: "Süßigkeiten für die Klasse", target: 10000 }
 ];
 const pagesOrigin = "https://fraumeyer-lab.github.io";
@@ -33,6 +35,7 @@ const totalsSql = `
     COALESCE((SELECT SUM(cost) FROM redemptions WHERE account_id = ?1 AND status <> 'rejected'), 0) +
     COALESCE((SELECT SUM(amount) FROM donations WHERE account_id = ?1), 0) AS spent
 `;
+const timesRedeemedSql = "SELECT COUNT(*) AS used FROM redemptions WHERE account_id = ?1 AND reward_id = ?2 AND status = 'used'";
 
 class Problem extends Error {
   constructor(status, message) {
@@ -180,12 +183,34 @@ function taskForClass(task, className) {
   return tenthGrade && gradeByBook.get(task.book) !== 10 ? { ...task, xp: 0 } : task;
 }
 
+function nextPrice(price) {
+  return Math.min(Number.MAX_SAFE_INTEGER, price + Math.ceil(price / 2));
+}
+
+function rewardPrice(price, used) {
+  for (let count = 0; count < used && price < Number.MAX_SAFE_INTEGER; count++) {
+    price = nextPrice(price);
+  }
+  return price;
+}
+
+function fundRound(fund, total) {
+  let { target } = fund;
+  let offset = 0;
+  let round = 1;
+  while (total - offset >= target) {
+    offset += target;
+    target = nextPrice(target);
+    round++;
+  }
+  return { target, raised: total - offset, round, offset };
+}
+
 function classFunds(rows, key) {
-  return fundOptions.map(({ id, label, target, secondTarget }) => {
-    const total = rows.find(row => row.class_key === key && row.fund_id === id)?.raised ?? 0;
-    if (!secondTarget) return { id, label, target, raised: total };
-    if (total < target) return { id, label, target, raised: total, round: 1 };
-    return { id, label, target: secondTarget, raised: total - target, round: 2 };
+  return fundOptions.map(fund => {
+    const total = rows.find(row => row.class_key === key && row.fund_id === fund.id)?.raised ?? 0;
+    const { target, raised, round } = fundRound(fund, total);
+    return { id: fund.id, label: fund.label, target, raised, round };
   });
 }
 
@@ -270,8 +295,7 @@ async function snapshot(db, account) {
   }
   const pricedRewards = rewards.map(reward => ({
     ...reward,
-    baseCost: reward.cost,
-    cost: reward.cost * (1 + (usedByReward.get(reward.id) ?? 0))
+    cost: rewardPrice(reward.cost, usedByReward.get(reward.id) ?? 0)
   }));
   let partnerStates;
   if (pair) {
@@ -299,21 +323,23 @@ async function snapshot(db, account) {
 async function donate(db, account, body) {
   const fund = fundOptions.find(item => item.id === body.fund);
   const round = body.round ?? 1;
-  const target = round === 1 ? fund?.target : round === 2 ? fund?.secondTarget : undefined;
-  if (!target || !Number.isSafeInteger(body.amount) || body.amount < 1 || body.amount > target ||
+  if (!fund || !Number.isSafeInteger(round) || round < 1 || !Number.isSafeInteger(body.amount) || body.amount < 1 ||
       typeof body.reference !== "string" || !/^[0-9a-f-]{36}$/.test(body.reference)) {
     throw new Problem(400, "Gib einen ganzen XP-Betrag für einen Klassentopf ein.");
   }
-  const offset = round === 2 ? fund.target : 0;
+  const key = classKey(account.class_name);
+  const fundTotalSql = "SELECT COALESCE(SUM(amount), 0) AS raised FROM donations";
+  const total = await db.prepare(`${fundTotalSql} WHERE class_key = ? AND fund_id = ?`).bind(key, fund.id).first("raised");
+  const current = fundRound(fund, total);
   const result = await db.prepare(`
     WITH fund_total AS (
-      SELECT COALESCE(SUM(amount), 0) AS raised FROM donations WHERE class_key = ?2 AND fund_id = ?3
+      ${fundTotalSql} WHERE class_key = ?2 AND fund_id = ?3
     )
     INSERT INTO donations (account_id, class_key, fund_id, amount, reference)
     SELECT ?1, ?2, ?3, ?4, ?5 FROM (${totalsSql}) CROSS JOIN fund_total
-    WHERE earned - spent >= ?4 AND raised >= ?6 AND raised + ?4 <= ?6 + ?7
+    WHERE earned - spent >= ?4 AND raised >= ?6 AND raised - ?6 <= ?7 - ?4 AND ?8 = ?9
     ON CONFLICT (account_id, reference) DO NOTHING
-  `).bind(account.id, classKey(account.class_name), fund.id, body.amount, body.reference, offset, target).run();
+  `).bind(account.id, key, fund.id, body.amount, body.reference, current.offset, current.target, round, current.round).run();
   if (!result.meta.changes) {
     const existing = await db.prepare(`
       SELECT fund_id, amount FROM donations WHERE account_id = ? AND reference = ?
@@ -437,17 +463,15 @@ async function redeem(db, id, body) {
   if (!reward) throw new Problem(404, "Diese Prämie gibt es nicht.");
   const expectedCost = body.cost ?? reward.cost;
   if (!Number.isSafeInteger(expectedCost) || expectedCost < 1) throw new Problem(400, "Ungültiger Preis.");
+  const used = await db.prepare(timesRedeemedSql).bind(id, reward.id).first("used");
+  const cost = rewardPrice(reward.cost, used);
   const result = await db.prepare(`
-    WITH price AS (
-      SELECT ?4 * (1 + COUNT(*)) AS cost
-      FROM redemptions WHERE account_id = ?1 AND reward_id = ?2 AND status = 'used'
-    )
     INSERT INTO redemptions (account_id, reward_id, label, cost, status)
-    SELECT ?1, ?2, ?3, price.cost, 'pending' FROM (${totalsSql}) CROSS JOIN price
-    WHERE earned - spent >= price.cost AND price.cost = ?5 AND NOT EXISTS (
+    SELECT ?1, ?2, ?3, ?4, 'pending' FROM (${totalsSql})
+    WHERE earned - spent >= ?4 AND ?4 = ?5 AND ?6 = (${timesRedeemedSql}) AND NOT EXISTS (
       SELECT 1 FROM redemptions WHERE account_id = ?1 AND reward_id = ?2 AND status IN ('pending', 'approved')
     )
-  `).bind(id, reward.id, reward.label, reward.cost, expectedCost).run();
+  `).bind(id, reward.id, reward.label, cost, expectedCost, used).run();
   if (!result.meta.changes) {
     throw new Problem(409, "Anfrage nicht möglich. Aktualisiere den Shop und prüfe Preis, Guthaben und offene Einlösungen.");
   }

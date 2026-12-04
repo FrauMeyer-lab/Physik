@@ -234,7 +234,8 @@ function fundProgress(fund) {
   bar.value = fund.raised;
   bar.setAttribute("aria-label", fund.label);
   if (fund.round) {
-    node.append(element("p", fund.round === 1 ? "Erster Kuchen" : "Erstes Ziel erreicht · Zweiter Kuchen", "muted"));
+    const reached = fund.round === 2 ? " · 1 Ziel erreicht" : fund.round > 2 ? " · " + (fund.round - 1) + " Ziele erreicht" : "";
+    node.append(element("p", "Sammelrunde " + fund.round + reached, "muted"));
   }
   node.append(element("strong", xp(fund.raised) + " von " + xp(fund.target)), bar);
   if (fund.raised >= fund.target) node.append(element("p", "Ziel erreicht!", "fund-complete"));
@@ -242,7 +243,7 @@ function fundProgress(fund) {
 }
 
 function shopIcon(id) {
-  const icon = element("span", { stundenplus: "+", partnerwahl: "👥", sitzplatzwahl: "🪑", einzelbonbon: "🍬", kuchen: "🍰",
+  const icon = element("span", { stundenplus: "+", partnerwahl: "👥", sitzplatzwahl: "🪑", einzelbonbon: "🍬", musikjoker: "🎧", kuchen: "🍰",
     suessigkeiten: "🍭" }[id] || "", "shop-icon icon-" + id);
   icon.setAttribute("aria-hidden", "true");
   if (id === "hausaufgabenjoker") {
@@ -318,7 +319,7 @@ function shopView(state) {
       const label = active ? "Einlösung läuft" : state.balance < item.cost
         ? xp(item.cost - state.balance) + " fehlen" : "Für " + xp(item.cost) + " anfragen";
       dialog.append(element("p", item.description),
-        element("p", "Nach jeder Einlösung steigt dein Preis für diese Prämie um " + xp(item.baseCost) + ".", "muted"),
+        element("p", "Nach jeder Einlösung steigt der aktuelle Preis um 50 %. Halbe XP werden aufgerundet.", "muted"),
         button(label, () => { dialog.close(); update("redeem", { reward: item.id, cost: item.cost }); },
           { disabled: active || state.balance < item.cost }), close);
     }
