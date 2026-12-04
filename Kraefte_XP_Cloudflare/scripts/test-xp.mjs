@@ -308,6 +308,10 @@ test("Kräfte-XP von Anmeldung bis Einlösung auf Worker und D1", async () => {
     const tenthGraderCode = (await makeTenthGrader("Kim")).code;
     const tenthGradePeerCode = (await makeTenthGrader("Alex")).code;
     const gradeTenState = await login(tenthGrader, tenthGraderCode);
+    for (const book of ["chem-alkane", "chem-alkene"]) {
+      const exercises = gradeTenState.tasks.filter(task => task.book === book);
+      assert.equal(exercises.reduce((total, task) => total + task.possible, 0), 250);
+    }
     await login(tenthGradePeer, tenthGradePeerCode);
     const answer = (browser, task, choice) => browser("/api/task", { task, action: "answer", answer: choice });
     for (const [task, choice] of [
