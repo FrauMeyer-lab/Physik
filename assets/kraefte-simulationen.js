@@ -1,0 +1,180 @@
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const fmt = (n, digits = 1) => n.toLocaleString('de-DE', { maximumFractionDigits: digits });
+
+  // Velocity vectors: one drawing scale in all three lanes. 180 px = initial v;
+  // the change is 60, 90 or 120 px. The resultant uses vector addition.
+  let pushDirection = 'up';
+  function updatePush() {
+    const strength = Number($('pushStrength').value);
+    const change = 40 * strength;
+    const paths = {
+      right: [`M330 165H${330 + change}`, `M145 260H${325 + change}`],
+      left: [`M330 165H${330 - change}`, `M145 260H${325 - change}`],
+      up: [`M330 165V${165 - change}`, `M145 260L325 ${260 - change}`]
+    };
+    $('pushArrow').setAttribute('d', paths[pushDirection][0]);
+    $('newArrow').setAttribute('d', paths[pushDirection][1]);
+    $('pushStrengthOut').textContent = ['schwach', 'mittel', 'stark'][strength - 1];
+    $('pushLabel').textContent = 'v nachher = v vorher + Δv';
+    $('pushResult').textContent = pushDirection === 'right' ?
+      `Stoß nach rechts: Der neue Pfeil ist länger. Das Tempo nimmt zu.` :
+      pushDirection === 'left' ?
+      'Gegenstoß: Der neue Pfeil ist kürzer. Die Murmel rollt noch nach rechts.' :
+      `Seitlicher Stoß: Die Richtung ändert sich. Der neue Pfeil ist schräg${strength === 1 ? ' und nur etwas länger' : ' und auch länger'}.`;
+    document.querySelectorAll('[data-push]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.push === pushDirection)));
+  }
+  document.querySelectorAll('[data-push]').forEach(button => button.addEventListener('click', () => { pushDirection = button.dataset.push; updatePush(); }));
+  $('pushStrength').addEventListener('input', updatePush);
+  updatePush();
+
+  // Characteristic specimen shapes and elastic/plastic response after release.
+  let permanent = 0;
+  const materials = {
+    band: { name: 'Gummiband', behavior: 'elastic' },
+    spring: { name: 'Stahlfeder', behavior: 'elastic' },
+    sponge: { name: 'Schwamm', behavior: 'elastic' },
+    clay: { name: 'Knetmasse', behavior: 'plastic', threshold: .05, retained: .92 },
+    can: { name: 'Aludose', behavior: 'plastic', threshold: .3, retained: .7 },
+    clip: { name: 'Büroklammer', behavior: 'plastic', threshold: .55, retained: .65 }
+  };
+  function deformShape(type, d, loaded) {
+    const arrow = loaded ? '<path d="M260 28V62" stroke="#c75b34" stroke-width="6" marker-end="url(#deformHead)"/>' : '';
+    if (type === 'band') {
+      const w = 145 + d * 210, x = 260 - w / 2;
+      return `<rect x="${x}" y="76" width="${w}" height="84" rx="42" fill="none" stroke="#6aab71" stroke-width="${14 - 5*d}"/><rect x="${x-13}" y="70" width="13" height="98" rx="5" fill="#718899"/><rect x="${x+w}" y="70" width="13" height="98" rx="5" fill="#718899"/>${loaded?`<path d="M${x-20} 119H${x-55}M${x+w+20} 119H${x+w+55}" stroke="#c75b34" stroke-width="5"/>`:''}`;
+    }
+    if (type === 'spring') {
+      const len = 240 - 120*d, x = 260 - len/2;
+      let path = `M${x} 122`;
+      for (let i=1;i<15;i++) path += `L${x+len*i/15} ${i%2?93:151}`;
+      path += `L${x+len} 122`;
+      return `<rect x="${x-16}" y="80" width="15" height="85" rx="4" fill="#748998"/><rect x="${x+len+1}" y="80" width="15" height="85" rx="4" fill="#748998"/><path d="${path}" fill="none" stroke="#547c98" stroke-width="7" stroke-linejoin="round"/>${loaded?`<path d="M${x-55} 122H${x-22}M${x+len+55} 122H${x+len+22}" stroke="#c75b34" stroke-width="5"/>`:''}`;
+    }
+    if (type === 'sponge') {
+      const h=100-57*d, y=190-h, w=185+18*d, x=260-w/2;
+      let pores=''; for (let row=0;row<2;row++) for(let col=0;col<4;col++) pores+=`<ellipse cx="${x+34+col*38}" cy="${y+h*(.35+row*.3)}" rx="8" ry="${Math.max(3,8-5*d)}" fill="#c79b42" opacity=".55"/>`;
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="#efc56e" stroke="#c7983d" stroke-width="3"/>${pores}${arrow}`;
+    }
+    if (type === 'clay') {
+      const w=170+70*d,h=92-48*d,x=260-w/2,y=190-h;
+      return `<path d="M${x} 190Q${x-7} ${y+34} ${x+20} ${y+14}Q260 ${y-8} ${x+w-20} ${y+12}Q${x+w+9} ${y+35} ${x+w} 190Z" fill="#cd8c81" stroke="#a76560" stroke-width="3"/>${arrow}`;
+    }
+    if (type === 'can') {
+      const dent=35*d;
+      return `<path d="M205 72Q260 60 315 72L315 ${115-dent}Q${315-dent} 125 315 ${137+dent}L315 188Q260 201 205 188Z" fill="#aebbc4" stroke="#728898" stroke-width="3"/><ellipse cx="260" cy="72" rx="55" ry="12" fill="#d5e0e5" stroke="#728898" stroke-width="3"/><ellipse cx="260" cy="188" rx="55" ry="11" fill="#8399a6"/><path d="M210 95H305M210 163H305" stroke="#e9f1f5" stroke-width="5" opacity=".7"/><text x="235" y="137" fill="#3e6172" font-size="20" font-weight="800">ALU</text>${loaded?'<path d="M405 126H335" stroke="#c75b34" stroke-width="6" marker-end="url(#deformHead)"/>':''}`;
+    }
+    const bend=56*d;
+    return `<path d="M196 82V163Q196 185 220 185H330Q352 185 352 160L${352+bend} 88Q${352+bend} 66 ${330+bend} 66H258Q237 66 237 88V146Q237 164 257 164H305" fill="none" stroke="#8697a3" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>${loaded?'<path d="M432 36L385 69" stroke="#c75b34" stroke-width="6" marker-end="url(#deformHead)"/>':''}`;
+  }
+  function updateDeformation() {
+    const type=$('material').value, info=materials[type], strength=Number($('deformForce').value)/100;
+    const loaded=$('deform').getAttribute('aria-pressed')==='true';
+    const d=loaded?strength:permanent;
+    $('deformForceOut').textContent=Math.round(strength*100)+' %';
+    $('deformScene').innerHTML=deformShape(type,d,loaded);
+    $('deformResult').textContent=loaded ? `${info.name} ist belastet. Lass los und beobachte die Form.` : permanent>0 ? `${info.name} bleibt nach dem Loslassen verformt: plastisches Verhalten.` : `${info.name} hat nach dem Loslassen wieder seine Ausgangsform: elastisches Verhalten im Modell.`;
+  }
+  $('deform').addEventListener('click',()=>{
+    const loaded=$('deform').getAttribute('aria-pressed')==='true', info=materials[$('material').value];
+    if(loaded && info.behavior==='plastic') {
+      const strength=Number($('deformForce').value)/100;
+      if(strength>=info.threshold) permanent=Math.max(permanent,strength*info.retained);
+    }
+    $('deform').setAttribute('aria-pressed',String(!loaded));
+    $('deform').textContent=loaded?'Belasten':'Loslassen';
+    updateDeformation();
+  });
+  function resetSpecimen(){permanent=0;$('deform').setAttribute('aria-pressed','false');$('deform').textContent='Belasten';updateDeformation()}
+  $('deformReset').addEventListener('click',resetSpecimen);
+  $('material').addEventListener('change',resetSpecimen);
+  $('deformForce').addEventListener('input',updateDeformation);
+  updateDeformation();
+
+  function updateForceArrow() {
+    const size=Number($('forceSize').value),start={left:185,middle:255,right:325}[$('attack').value];
+    const direction=$('forceDirection').value, dx={right:1,left:-1,up:0,down:0}[direction]*size*11,dy={right:0,left:0,up:-1,down:1}[direction]*size*11;
+    const x=start+dx,y=130+dy;
+    $('attackDot').setAttribute('cx',start);
+    $('forceVector').setAttribute('d',`M${start} 130L${x} ${y}`);
+    $('vectorHandle').setAttribute('cx',x);$('vectorHandle').setAttribute('cy',y);
+    $('vectorLabel').setAttribute('x',Math.max(25,Math.min(430,x+12)));$('vectorLabel').setAttribute('y',Math.max(24,Math.min(255,y-14)));
+    $('vectorLabel').textContent=`F = ${size} N`;$('forceSizeOut').textContent=size+' N';
+    $('forceDescription').textContent=`Angriffspunkt: ${$('attack').selectedOptions[0].textContent} · Richtung: ${$('forceDirection').selectedOptions[0].textContent} · Betrag: ${size} N.`;
+  }
+  for(const id of ['attack','forceDirection','forceSize']) $(id).addEventListener('input',updateForceArrow);
+  let dragging=false;
+  $('vectorHandle').addEventListener('pointerdown',e=>{dragging=true;e.target.setPointerCapture(e.pointerId)});
+  $('vectorHandle').addEventListener('pointermove',e=>{
+    if(!dragging)return;
+    const svg=$('forceSvg'),point=svg.createSVGPoint();point.x=e.clientX;point.y=e.clientY;
+    const local=point.matrixTransform(svg.getScreenCTM().inverse());
+    const start={left:185,middle:255,right:325}[$('attack').value],dx=local.x-start,dy=local.y-130;
+    $('forceDirection').value=Math.abs(dx)>=Math.abs(dy)?(dx>=0?'right':'left'):(dy>=0?'down':'up');
+    $('forceSize').value=String(Math.max(1,Math.min(10,Math.round(Math.max(Math.abs(dx),Math.abs(dy))/11))));
+    updateForceArrow();
+  });
+  for(const event of ['pointerup','pointercancel']) $('vectorHandle').addEventListener(event,()=>{dragging=false});
+  updateForceArrow();
+
+  function updateMeter(){
+    const grams=Number($('hang').value),newtons=grams/100,limit=Number($('meterRange').value),over=newtons>limit;
+    $('hangOut').textContent=grams+' g';$('meterOut').textContent=over?'außerhalb des Messbereichs':`${fmt(newtons,0)} N`;
+    $('meterFill').style.width=Math.min(100,newtons/limit*100)+'%';$('meterBar').dataset.scale=limit===10?'0      2,5      5      7,5      10 N':'0      5      10      15      20 N';
+    $('meterFill').style.background=over?'#d35443':'';
+    $('meterMessage').textContent=over?`Zu viel: ${newtons} N überschreiten den Messbereich von ${limit} N. Wähle einen größeren Federkraftmesser.`:`Messbereich 0–${limit} N: Die Anzeige ist ablesbar.`;
+    const y=70+Math.min(newtons,limit)*4;
+    let path='M260 45V58';for(let i=0;i<8;i++)path+=`L${i%2?278:242} ${62+i*(y-62)/8}`;path+=`L260 ${y}`;
+    $('spring').setAttribute('d',path);$('meterNeedle').setAttribute('d',`M224 ${Math.min(144,y)}H296`);
+    $('meterScaleText').setAttribute('y',Math.min(150,y+4));$('meterScaleText').textContent=over?'!':`${fmt(newtons,0)} N`;
+    $('weight').setAttribute('y',Math.min(175,y+10));$('weightMassText').setAttribute('y',Math.min(202,y+37));$('weightMassText').textContent=`${grams} g`;
+  }
+  $('hang').addEventListener('input',updateMeter);$('meterRange').addEventListener('change',updateMeter);
+  $('hangMinus').addEventListener('click',()=>{$('hang').value=Math.max(0,Number($('hang').value)-100);updateMeter()});
+  $('hangPlus').addEventListener('click',()=>{$('hang').value=Math.min(2000,Number($('hang').value)+100);updateMeter()});
+  updateMeter();
+
+  function updateGravity(){
+    const m=Number($('mass').value),a=Number($('planet').value),b=Number($('planetB').value);
+    $('massOut').textContent=m+' kg';$('massRead').textContent=m+' kg';
+    $('placeA').textContent=$('planet').selectedOptions[0].textContent.split(' ')[0];
+    $('placeB').textContent=$('planetB').selectedOptions[0].textContent.split(' ')[0];
+    $('weightRead').textContent=fmt(m*a)+' N';$('weightReadB').textContent=fmt(m*b)+' N';
+    $('barA').style.width=(a/10*100)+'%';$('barB').style.width=(b/10*100)+'%';
+  }
+  for(const id of ['mass','planet','planetB'])$(id).addEventListener('input',updateGravity);
+  updateGravity();
+
+  let rollFrame=0;
+  function rollModel(){const speed=Number($('startSpeed').value),mode=Number($('friction').value),a=[0,.45,1.0,2.0][mode];return {speed,mode,a,stop:a?speed*speed/(2*a):Infinity}}
+  function rollReset(){cancelAnimationFrame(rollFrame);$('rollCart').setAttribute('transform','translate(0 0)');$('rollPath').setAttribute('d','M95 105H95');$('rollLabel').textContent='Start';const m=rollModel();$('frictionOut').textContent=['keine','gering','mittel','stark'][m.mode];$('startSpeedOut').textContent=fmt(m.speed)+' m/s';$('frictionResult').textContent=m.mode?`Im Modell liegt der berechnete Bremsweg bei etwa ${fmt(m.stop)} m. Starte den Wagen.`:'Ohne bremsende Kraft rollt der Wagen im Modell gleichförmig weiter.'}
+  $('rollStart').addEventListener('click',()=>{
+    rollReset();const m=rollModel(),start=performance.now();
+    function frame(now){const t=(now-start)/1000,d=m.a?Math.min(m.stop,m.speed*t-.5*m.a*t*t):m.speed*t;const shown=Math.min(6.5,Math.max(0,d));const px=shown*60;
+      $('rollCart').setAttribute('transform',`translate(${px} 0)`);$('rollPath').setAttribute('d',`M95 105H${95+px}`);$('rollLabel').textContent=`Rollweg: ${fmt(shown)} m`;
+      if((m.a&&t>=m.speed/m.a)||shown>=6.5){$('frictionResult').textContent=m.a?(t>=m.speed/m.a?`Der Wagen hält nach etwa ${fmt(m.stop)} m an.`:`Der Wagen fährt aus dem Bild; der berechnete Bremsweg beträgt etwa ${fmt(m.stop)} m.`):'Der Wagen fährt über den sichtbaren Ausschnitt hinaus und würde im idealen Modell weiterrollen.';return}
+      rollFrame=requestAnimationFrame(frame);
+    }rollFrame=requestAnimationFrame(frame);
+  });
+  $('rollReset').addEventListener('click',rollReset);
+  for(const id of ['friction','startSpeed'])$(id).addEventListener('input',rollReset);
+  rollReset();
+
+  let cartFrame=0;
+  function resetCarts(){cancelAnimationFrame(cartFrame);$('cartGroupA').setAttribute('transform','translate(0 0)');$('cartGroupB').setAttribute('transform','translate(0 0)');$('cartSpring').style.display='';$('springPowerOut').textContent=['','schwach','mittel','stark'][Number($('springPower').value)];$('cartResult').textContent='Die Kräfte sind gleich groß und entgegengesetzt. Starte den Versuch und vergleiche die Wege.'}
+  $('cartStart').addEventListener('click',()=>{resetCarts();const a=Number($('cartA').value),b=Number($('cartB').value),power=Number($('springPower').value),start=performance.now();$('cartSpring').style.display='none';
+    function frame(now){const t=Math.min(1,(now-start)/1700),ease=1-(1-t)*(1-t),factor=power*26;const left=Math.min(105,factor/a)*ease,right=Math.min(105,factor/b)*ease;$('cartGroupA').setAttribute('transform',`translate(${-left} 0)`);$('cartGroupB').setAttribute('transform',`translate(${right} 0)`);if(t<1)cartFrame=requestAnimationFrame(frame);else $('cartResult').textContent=a===b?'Beide Wagen legen im Modell gleich große Wege zurück.':'Beide Kräfte waren gleich groß. Der leichtere Wagen hat seine Bewegung stärker geändert.'}cartFrame=requestAnimationFrame(frame);
+  });
+  $('cartReset').addEventListener('click',resetCarts);
+  for(const id of ['cartA','cartB','springPower'])$(id).addEventListener('input',resetCarts);
+  resetCarts();
+
+  function updatePulley(){const n=Number($('ropes').value),load=Number($('pulleyLoad').value),height=Number($('liftHeight').value),y=184-Math.round(height*60);
+    $('pulleyLoadOut').textContent=load+' N';$('liftHeightOut').textContent=fmt(height)+' m';$('pullForce').textContent=fmt(load/n)+' N';$('pullWay').textContent=fmt(n*height)+' m';
+    $('pulleyBlock').setAttribute('transform',`translate(0 ${y-184})`);$('pulleyBlockText').textContent=load+' N';
+    $('ropeLines').innerHTML=Array.from({length:n},(_,i)=>{const x=210+i*(100/Math.max(1,n-1));return `<path d="M${x} 32V${y}" stroke="#4193b0" stroke-width="5"/><circle cx="${x}" cy="${y}" r="7" fill="#608394"/>`}).join('');
+  }
+  for(const id of ['ropes','pulleyLoad','liftHeight'])$(id).addEventListener('input',updatePulley);
+  updatePulley();
+})();
