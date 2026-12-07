@@ -184,7 +184,7 @@ if (mount) {
       const arrow = new THREE.Group(); effort.add(arrow);
       if (s.direction === 'up') arrow.scale.y = -1;
       mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 12), matOrange, arrow, 0, -0.82, 0.05);
-      mesh(new THREE.ConeGeometry(0.07, 0.16, 20), matOrange, arrow, 0, -1.01, 0.05).rotation.z = Math.PI;
+      mesh(new THREE.ConeGeometry(0.045, 0.10, 20), matOrange, arrow, 0, -1.01, 0.05).rotation.z = Math.PI;
       if (next.force !== null) label(effort, `${next.force.toLocaleString('de-DE',{maximumFractionDigits:2})} N`, 0.3, s.direction === 'up' ? 0.45 : -0.43, 0.08, 0.75, '#ffdcaf');
     }
     const resize = new ResizeObserver(() => {

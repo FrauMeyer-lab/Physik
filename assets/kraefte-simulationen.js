@@ -177,4 +177,125 @@
   }
   for(const id of ['ropes','pulleyLoad','liftHeight'])$(id).addEventListener('input',updatePulley);
   updatePulley();
+
+  // Two squares represent one centimetre within this drawing, regardless of
+  // the physical size of the screen on which it is displayed.
+  const drawCases={
+    one:{force:4,perCm:1,direction:'right',squares:8,instruction:'A: Zeichne am rechten Rand des Klotzes eine Kraft von 4 N nach rechts.',solution:'4 N ÷ 1 N/cm = 4 cm. Das sind 8 Kästchen nach rechts.'},
+    ten:{force:30,perCm:10,direction:'up',squares:6,instruction:'B: Zeichne an der Oberseite des Klotzes eine Kraft von 30 N nach oben.',solution:'30 N ÷ 10 N/cm = 3 cm. Das sind 6 Kästchen nach oben.'}
+  };
+  let drawCase='one',drawPoint=null,drawing=false;
+  const drawStart={x:200,y:160};
+  function drawRender(){
+    $('drawArrow').setAttribute('d',drawPoint?`M${drawStart.x} ${drawStart.y}L${drawPoint.x} ${drawPoint.y}`:'');
+    $('drawEnd').setAttribute('cx',drawPoint?.x??drawStart.x);
+    $('drawEnd').setAttribute('cy',drawPoint?.y??drawStart.y);
+    $('drawEnd').setAttribute('opacity',drawPoint?'1':'0');
+  }
+  function drawSetCase(id){
+    const c=drawCases[id];if(!c)return;
+    drawCase=id;drawPoint=null;drawing=false;
+    $('drawInstruction').textContent=c.instruction;
+    $('drawSolutionText').textContent=c.solution;
+    $('drawSolution').open=false;
+    $('drawFeedback').textContent='';$('drawFeedback').className='feedback';
+    $('drawBlock').setAttribute('x',id==='one'?'140':'180');
+    $('drawBlock').setAttribute('y',id==='one'?'140':'160');
+    $('drawBlockText').setAttribute('x',id==='one'?'150':'190');
+    $('drawBlockText').setAttribute('y',id==='one'?'166':'186');
+    document.querySelectorAll('[data-draw-case]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.drawCase===id)));
+    drawRender();
+  }
+  function drawLocal(e){
+    const svg=$('drawSvg'),point=svg.createSVGPoint();point.x=e.clientX;point.y=e.clientY;
+    return point.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  function drawSnap(point){
+    const x=Math.max(20,Math.min(480,drawStart.x+Math.round((point.x-drawStart.x)/20)*20));
+    const y=Math.max(20,Math.min(220,drawStart.y+Math.round((point.y-drawStart.y)/20)*20));
+    drawPoint={x,y};drawRender();
+  }
+  $('drawSvg').addEventListener('pointerdown',e=>{
+    const p=drawLocal(e);
+    if(Math.hypot(p.x-drawStart.x,p.y-drawStart.y)>16){
+      $('drawFeedback').className='feedback no';$('drawFeedback').textContent='Beginne am schwarzen Angriffspunkt.';return;
+    }
+    drawing=true;drawPoint={...drawStart};drawRender();e.currentTarget.setPointerCapture(e.pointerId);
+    $('drawFeedback').textContent='';$('drawFeedback').className='feedback';
+  });
+  $('drawSvg').addEventListener('pointermove',e=>{if(drawing)drawSnap(drawLocal(e))});
+  for(const event of ['pointerup','pointercancel'])$('drawSvg').addEventListener(event,e=>{if(drawing){drawSnap(drawLocal(e));drawing=false}});
+  $('drawSvg').addEventListener('keydown',e=>{
+    const steps={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,-20],ArrowDown:[0,20]};
+    if(!steps[e.key])return;e.preventDefault();
+    const p=drawPoint||drawStart;drawSnap({x:p.x+steps[e.key][0],y:p.y+steps[e.key][1]});
+  });
+  $('drawReset').addEventListener('click',()=>{drawPoint=null;drawRender();$('drawFeedback').textContent='Pfeil gelöscht. Beginne wieder am schwarzen Punkt.';$('drawFeedback').className='feedback info'});
+  $('drawCheck').addEventListener('click',()=>{
+    const fb=$('drawFeedback'),c=drawCases[drawCase];
+    if(!drawPoint||Math.hypot(drawPoint.x-drawStart.x,drawPoint.y-drawStart.y)<1){fb.className='feedback no';fb.textContent='Zeichne zuerst einen Pfeil vom schwarzen Punkt aus.';return}
+    const dx=(drawPoint.x-drawStart.x)/20,dy=(drawPoint.y-drawStart.y)/20;
+    const direction=c.direction==='right'?dx>0&&dy===0:dy<0&&dx===0;
+    const squares=c.direction==='right'?Math.abs(dx):Math.abs(dy);
+    if(!direction){fb.className='feedback no';fb.textContent=c.direction==='right'?'Die Richtung stimmt noch nicht: Zeichne waagerecht nach rechts.':'Die Richtung stimmt noch nicht: Zeichne senkrecht nach oben.';return}
+    if(squares!==c.squares){fb.className='feedback no';fb.textContent=`Die Richtung stimmt. Dein Pfeil ist ${squares} Kästchen lang. Rechne zuerst Newton in Zentimeter und dann Zentimeter in Kästchen um.`;return}
+    fb.className='feedback ok';fb.textContent=`Richtig! ${c.force} N entsprechen ${c.squares/2} cm und damit ${c.squares} Kästchen. Der Pfeil beginnt am markierten Angriffspunkt.`;
+  });
+  document.querySelectorAll('[data-draw-case]').forEach(b=>b.addEventListener('click',()=>drawSetCase(b.dataset.drawCase)));
+  drawSetCase('one');
+
+  let gapSolutionOpened=false;
+  $('gapSolution').addEventListener('toggle',e=>{if(e.target.open)gapSolutionOpened=true});
+  $('gapCheck').addEventListener('click',()=>{
+    const gaps=[...document.querySelectorAll('[data-gap]')];
+    const clean=s=>s.trim().toLocaleLowerCase('de-DE').replace(/\s+/g,' ');
+    const wrong=gaps.map((field,i)=>{
+      const answer=clean(field.value).replace(/\s/g,'');
+      const expected=clean(field.dataset.gap).replace(/\s/g,'');
+      const good=answer===expected||(expected==='federkraftmesser'&&answer==='federmesser')||(expected==='pfeile'&&answer==='pfeil');
+      field.style.borderColor=good?'var(--good)':'var(--bad)';
+      return good?null:i+1;
+    }).filter(Boolean);
+    const fb=$('gapFeedback');
+    if(wrong.length){fb.className='feedback no';fb.textContent=`Prüfe noch die Lücken ${wrong.join(', ')}. Nutze den Infotext und die Wortbank.`;return}
+    fb.className='feedback ok';fb.textContent='Alle Lücken stimmen.';
+    if(!gapSolutionOpened&&window.kraefteAward?.('kraftwissen-luecken',10))fb.textContent+=' +10 Übungs-XP';
+  });
+
+  const profileIds=['newtonName','newtonYears','newtonJobs','newtonFindings','newtonApple'];
+  const profileKey='kraefte7-v1-newton-profile';
+  try{const saved=JSON.parse(localStorage.getItem(profileKey)||'{}');for(const id of profileIds)$(id).value=saved[id]||''}catch{}
+  for(const id of profileIds)$(id).addEventListener('input',()=>{
+    try{localStorage.setItem(profileKey,JSON.stringify(Object.fromEntries(profileIds.map(key=>[key,$(key).value]))))}catch{}
+  });
+  $('newtonCheck').addEventListener('click',()=>{
+    const name=$('newtonName').value.toLocaleLowerCase('de-DE');
+    const years=$('newtonYears').value;
+    const jobs=$('newtonJobs').value.toLocaleLowerCase('de-DE');
+    const findings=$('newtonFindings').value.toLocaleLowerCase('de-DE');
+    const apple=$('newtonApple').value.toLocaleLowerCase('de-DE');
+    const missing=[];
+    if(!/newton/.test(name))missing.push('Name');
+    if(!/(1642|1643)/.test(years)||!/1727/.test(years))missing.push('Lebenszeit');
+    if(!/(physik|mathemat)/.test(jobs))missing.push('Berufe');
+    if(!/(bewegung|trägheit|traegheit|kraftgesetz)/.test(findings))missing.push('Bewegungsgesetze');
+    if(!/(gravitation|schwerkraft|anziehung)/.test(findings))missing.push('Gravitation');
+    if(!/(licht|farbe|prisma|optik)/.test(findings))missing.push('Licht und Farben');
+    if(!/(apfel|baum|fall)/.test(apple)||!/(mond|erde|anziehung|gravitation)/.test(apple))missing.push('Bedeutung der Apfelgeschichte');
+    const fb=$('newtonFeedback');fb.className='feedback info';
+    fb.textContent=missing.length?`Ergänze oder überprüfe: ${missing.join(', ')}. Die Rückmeldung erkennt nur Stichwörter.`:'Alle gesuchten Themen sind erwähnt. Vergleiche deine Erklärungen mit dem Beispiel-Steckbrief; Stichwörter allein beweisen noch keine richtige Erklärung.';
+  });
+
+  function updateConnection(){
+    const force=Number($('connectForce').value),mass=Number($('connectMass').value),time=Number($('connectTime').value);
+    const acceleration=force/mass,delta=acceleration*time;
+    $('connectForceOut').textContent=force+' N';
+    $('connectMassOut').textContent=mass+' kg';
+    $('connectTimeOut').textContent=time+' s';
+    $('connectA').textContent=fmt(acceleration,2)+' m/s²';
+    $('connectDelta').textContent=fmt(delta,2)+' m/s';
+    $('connectSentence').textContent=`${force} N · ${time} s = ${mass} kg · ${fmt(delta,2)} m/s.`;
+  }
+  for(const id of ['connectForce','connectMass','connectTime'])$(id).addEventListener('input',updateConnection);
+  updateConnection();
 })();
