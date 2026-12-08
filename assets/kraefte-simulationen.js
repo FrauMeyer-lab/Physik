@@ -298,4 +298,59 @@
   }
   for(const id of ['connectForce','connectMass','connectTime'])$(id).addEventListener('input',updateConnection);
   updateConnection();
+
+  const screenshotRevealed=new Set();
+  for(const id of [1,3,4,5,6,7,9]){
+    $("sq"+id).querySelector('details').addEventListener('toggle',e=>{if(e.target.open)screenshotRevealed.add(id)});
+  }
+  function screenshotFeedback(id,good,message){
+    const fb=$("sq"+id).querySelector('.feedback');
+    fb.className='feedback '+(good?'ok':'no');fb.textContent=message;
+    if(good&&!screenshotRevealed.has(id)&&window.kraefteAward?.('screenshot-q'+id,10))fb.textContent+=' +10 Übungs-XP';
+  }
+  document.querySelectorAll('[data-force-choice]').forEach(button=>button.addEventListener('click',()=>{
+    button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+  }));
+  document.querySelectorAll('[data-sq-check]').forEach(button=>button.addEventListener('click',()=>{
+    const id=Number(button.dataset.sqCheck);
+    if(id===1){
+      const answer=$('sq1text').value.toLocaleLowerCase('de-DE'),fb=$('sq1').querySelector('.feedback');
+      const found=[];const missing=[];
+      for(const [label,pattern] of [['Einwirkung zwischen Körpern',/einwirk|wechselwirk|drück|zieh|stoß|stoss/],['Änderung der Bewegung',/beweg|tempo|geschwind|richtung|beschleun|brems/],['Verformung',/verform|form|delle|dehn|bieg/]]){
+        (pattern.test(answer)?found:missing).push(label);
+      }
+      fb.className='feedback info';
+      fb.textContent=answer.trim()?`Erkannt: ${found.join(', ')||'noch kein fachlicher Gedanke'}. ${missing.length?'Ergänze: '+missing.join(', ')+'.':'Alle gesuchten Gedanken sind erwähnt. Prüfe mit der Beispielantwort, ob deine Erklärung insgesamt stimmt.'}`:'Schreibe zuerst deine eigene Erklärung.';
+      return;
+    }
+    if(id===3){
+      const parts=[[$('sq3a').value,'Wechselwirkung'],[$('sq3b').value,'zwei Körper'],[$('sq3c').value,'Wirkung']];
+      const good=parts[0][0]==='wechselwirkung'&&parts[1][0]==='zwei'&&parts[2][0]==='wirkung';
+      screenshotFeedback(3,good,good?'Der Satz ist fachlich richtig.':'Prüfe, ob Kräfte zwischen Körpern wirken und was sie verändern können.');return;
+    }
+    if(id===4){
+      const good=$('sq4name').value.trim().toLocaleLowerCase('de-DE')==='newton'&&$('sq4symbol').value.trim()==='N';
+      screenshotFeedback(4,good,good?'Name und Einheitenzeichen stimmen.':'Prüfe den Namen der Einheit und das große Einheitenzeichen.');return;
+    }
+    if(id===5){
+      const selected=[...document.querySelectorAll('[data-force-choice]')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.forceChoice).sort();
+      const expected=['gewicht','reibung','auftrieb','feder','magnet'].sort();
+      const good=selected.length===expected.length&&selected.every((x,i)=>x===expected[i]);
+      screenshotFeedback(5,good,good?'Alle fünf Kraftarten sind richtig markiert.':`Du hast ${selected.length} von fünf gesuchten Beispielen markiert. Prüfe, ob Masse oder Tempo selbst Kräfte sind.`);return;
+    }
+    if(id===6){
+      const wrong=[['sq6a','Ball','tempo'],['sq6b','Fahrrad','richtung'],['sq6c','Knete','form']].filter(([field,,answer])=>$(field).value!==answer).map(([,label])=>label);
+      screenshotFeedback(6,!wrong.length,wrong.length?'Prüfe die Wirkung bei: '+wrong.join(', ')+'.':'Alle drei Wirkungen sind richtig zugeordnet.');return;
+    }
+    if(id===7){
+      const good=$('sq7pair').value==='wand'&&$('sq7amount').value==='gleich'&&$('sq7body').value==='verschiedene';
+      screenshotFeedback(7,good,good?'Das ist ein Wechselwirkungspaar: gleiche Stärke, entgegengesetzte Richtung, verschiedene Körper.':'Prüfe besonders, auf welche Körper die beiden Kräfte wirken. Kräftegleichgewicht und Wechselwirkung sind verschieden.');
+      return;
+    }
+    if(id===9){
+      const raw=$('sq9answer').value.trim().replace(',','.'),value=raw===''?NaN:Number(raw);
+      const formula=$('sq9formula').value==='right',number=Number.isFinite(value)&&Math.abs(value-4)<.01;
+      screenshotFeedback(9,formula&&number,formula&&number?'Formel und Ergebnis stimmen: 4 N.':!formula?'Stelle F · Δt = m · Δv zuerst nach F um.':'Die Formel stimmt. Prüfe deinen Zahlenwert in Newton.');
+    }
+  }));
 })();
