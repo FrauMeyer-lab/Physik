@@ -170,21 +170,86 @@
   for(const id of ['cartA','cartB','springPower'])$(id).addEventListener('input',resetCarts);
   resetCarts();
 
-  function updatePulley(){const n=Number($('ropes').value),load=Number($('pulleyLoad').value),height=Number($('liftHeight').value),y=184-Math.round(height*60);
+  function updatePulley(){const n=Number($('ropes').value),load=Number($('pulleyLoad').value),height=Number($('liftHeight').value),y=Math.round(185-height*42),free=Math.round(205+n*height*13);
     $('pulleyLoadOut').textContent=load+' N';$('liftHeightOut').textContent=fmt(height)+' m';$('pullForce').textContent=fmt(load/n)+' N';$('pullWay').textContent=fmt(n*height)+' m';
-    $('pulleyBlock').setAttribute('transform',`translate(0 ${y-184})`);$('pulleyBlockText').textContent=load+' N';
-    $('ropeLines').innerHTML=Array.from({length:n},(_,i)=>{const x=210+i*(100/Math.max(1,n-1));return `<path d="M${x} 32V${y}" stroke="#4193b0" stroke-width="5"/><circle cx="${x}" cy="${y}" r="7" fill="#608394"/>`}).join('');
+    const rope=n===1?`M225 ${free} V65 A22 22 0 0 1 269 65 V${y+28}`:
+      n===2?`M228 36 V${y} A22 22 0 0 0 272 ${y} V65 A22 22 0 0 1 316 65 V${free}`:
+      `M185 36 V${y} A20 20 0 0 0 225 ${y} V65 A20 20 0 0 1 270 65 V${y} A20 20 0 0 0 315 ${y} V65 A20 20 0 0 1 360 65 V${free}`;
+    const fixed=n===1?[[247,65]]:n===2?[[294,65]]:[[250,65],[340,65]];
+    const moving=n===1?[]:n===2?[[250,y]]:[[205,y],[295,y]];
+    const wheels=(centers,color,label)=>centers.map(([x,cy])=>`<circle cx="${x}" cy="${cy}" r="20" fill="${color}" stroke="#28445a" stroke-width="3"/><circle cx="${x}" cy="${cy}" r="5" fill="#e9f4f8"/><text x="${x}" y="${cy+4}" text-anchor="middle" fill="#fff" font-size="10" font-weight="800">${label}</text>`).join('');
+    const blockY=y+37,blockX=n===4?185:n===2?210:223,blockW=n===4?130:82;
+    $('pulleyScene').innerHTML=`<defs><marker id="pulleyArrow" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#b75030"/></marker></defs>
+      <path d="M75 26H445" stroke="#425e74" stroke-width="9" stroke-linecap="round"/>
+      <path d="${rope}" fill="none" stroke="#2389b5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      ${wheels(fixed,'#315f82','F')}${wheels(moving,'#d58642','B')}
+      <path d="M${blockX+blockW/2} ${blockY}V${y+14}" stroke="#465d6e" stroke-width="4"/>
+      <rect x="${blockX}" y="${blockY}" width="${blockW}" height="35" rx="8" fill="#dd8d53" stroke="#83582d" stroke-width="2"/>
+      <text x="${blockX+blockW/2}" y="${blockY+24}" text-anchor="middle" fill="#18354b" font-size="17" font-weight="800">${load} N</text>
+      <path d="M${n===1?225:n===2?316:360} ${free-20}v30" stroke="#b75030" stroke-width="4" marker-end="url(#pulleyArrow)"/>
+      <text x="390" y="255" fill="currentColor" font-size="13" font-weight="700">Zugende ↓</text>
+      <text x="85" y="19" fill="currentColor" font-size="12" font-weight="700">feste Aufhängung</text>`;
   }
   for(const id of ['ropes','pulleyLoad','liftHeight'])$(id).addEventListener('input',updatePulley);
   updatePulley();
 
+  function updateRamp(){const distance=Number($('rampLength').value),rise=100,run=Math.round(Math.sqrt(distance*distance-1)*88),x2=80+run,y2=225-rise,angle=Math.atan2(-rise,run)*180/Math.PI,middleX=(80+x2)/2,middleY=(225+y2)/2;
+    const force=40/distance;
+    $('rampScene').innerHTML=`<defs><marker id="rampArrow" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c75b34"/></marker></defs>
+      <path d="M35 228H485" stroke="#68899b" stroke-width="4"/><path d="M80 225L${x2} ${y2}L${x2} 225Z" fill="#dce7dc" stroke="#60816b" stroke-width="3"/>
+      <path d="M80 225L${x2} ${y2}" stroke="#617866" stroke-width="8" stroke-linecap="round"/>
+      <path d="M${x2+25} 225V${y2}" stroke="#ad7640" stroke-width="3" marker-end="url(#rampArrow)"/>
+      <text x="${x2+31}" y="185" fill="currentColor" font-size="15" font-weight="700">h = 1 m</text>
+      <g transform="translate(${middleX} ${middleY-19}) rotate(${angle})"><rect x="-25" y="-24" width="50" height="34" rx="5" fill="#79b1d0" stroke="#335d7e" stroke-width="2"/><text x="0" y="-2" text-anchor="middle" fill="#173a55" font-size="12" font-weight="800">Kiste</text><path d="M28 -8H80" stroke="#c75b34" stroke-width="4" marker-end="url(#rampArrow)"/></g>
+      <text x="${middleX-35}" y="${middleY+42}" fill="currentColor" font-size="16" font-weight="800">s = ${distance} m</text>`;
+    $('rampReadout').textContent=`Ideale Zugkraft: ${fmt(force)} N · Rampenweg: ${distance} m · Höhe: 1 m`;
+  }
+  $('rampLength').addEventListener('change',updateRamp);updateRamp();
+
+  let slipPosition=.82,slipFrame=0;
+  function drawSlip(){const degrees=Number($('slipAngle').value),angle=degrees*Math.PI/180,run=245*Math.cos(angle),rise=245*Math.sin(angle),endX=70+run,endY=245-rise;
+    const alongX=70+run*slipPosition,alongY=245-rise*slipPosition,cx=alongX-23*Math.sin(angle),cy=alongY-23*Math.cos(angle);
+    $('slipAngleOut').textContent=degrees+'°';
+    $('slipScene').innerHTML=`<path d="M35 249H480" stroke="#718b96" stroke-width="4"/><path d="M70 245L${endX} ${endY}L${endX} 245Z" fill="#d9e5d8" stroke="#6e8b77" stroke-width="3"/>
+      <path d="M70 245L${endX} ${endY}" stroke="#627d68" stroke-width="9" stroke-linecap="round"/>
+      <g transform="translate(${cx} ${cy}) rotate(${-degrees})"><rect x="-25" y="-18" width="50" height="36" rx="5" fill="#79b1d0" stroke="#335d7e" stroke-width="2"/><text x="0" y="5" text-anchor="middle" fill="#18354b" font-size="13" font-weight="800">Klotz</text></g>
+      <text x="75" y="275" fill="currentColor" font-size="15" font-weight="800">Winkel: ${degrees}°</text>`;
+  }
+  // The same contact surfaces are used throughout. Re-arm only below the threshold.
+  const staticFriction=0.5;
+  function adjustSlip(){
+    const degrees=Number($('slipAngle').value);
+    const slides=Math.tan(degrees*Math.PI/180)>staticFriction;
+    if(!slides){
+      cancelAnimationFrame(slipFrame);slipFrame=0;slipPosition=.82;
+      $('slipResult').textContent='Bei '+degrees+'° bleibt der Klotz liegen.';
+    }else{
+      $('slipResult').textContent='Bei '+degrees+'° reicht die Haftreibung nicht aus. Der Klotz rutscht.';
+      if(!slipFrame && slipPosition===.82){
+        const start=performance.now();
+        function slide(now){
+          const t=Math.min(1,(now-start)/1050);
+          slipPosition=.82-.71*t*t;drawSlip();
+          slipFrame=t<1?requestAnimationFrame(slide):0;
+        }
+        slipFrame=requestAnimationFrame(slide);
+      }
+    }
+    drawSlip();
+  }
+  $('slipAngle').addEventListener('input',adjustSlip);
+  adjustSlip();
+
   // Two squares represent one centimetre within this drawing, regardless of
   // the physical size of the screen on which it is displayed.
   const drawCases={
-    one:{force:4,perCm:1,direction:'right',squares:8,instruction:'A: Zeichne am rechten Rand des Klotzes eine Kraft von 4 N nach rechts.',solution:'4 N ÷ 1 N/cm = 4 cm. Das sind 8 Kästchen nach rechts.'},
-    ten:{force:30,perCm:10,direction:'up',squares:6,instruction:'B: Zeichne an der Oberseite des Klotzes eine Kraft von 30 N nach oben.',solution:'30 N ÷ 10 N/cm = 3 cm. Das sind 6 Kästchen nach oben.'}
+    one:{force:4,perCm:1,direction:'right',squares:8,block:[140,140],instruction:'A: Zeichne am rechten Rand des Klotzes eine Kraft von 4 N nach rechts.',solution:'4 N ÷ 1 N/cm = 4 cm. Das sind 8 Kästchen nach rechts.'},
+    ten:{force:30,perCm:10,direction:'up',squares:6,block:[180,160],instruction:'B: Zeichne an der Oberseite des Klotzes eine Kraft von 30 N nach oben.',solution:'30 N ÷ 10 N/cm = 3 cm. Das sind 6 Kästchen nach oben.'},
+    left:{force:6,perCm:2,direction:'left',squares:6,block:[200,140],instruction:'C: Zeichne am linken Rand des Klotzes 6 N nach links. Maßstab: 1 cm = 2 N.',solution:'6 N ÷ 2 N/cm = 3 cm. Das sind 6 Kästchen nach links.'},
+    down:{force:5,perCm:5,direction:'down',squares:2,block:[170,120],instruction:'D: Zeichne an der Unterseite des Klotzes 5 N nach unten. Maßstab: 1 cm = 5 N.',solution:'5 N ÷ 5 N/cm = 1 cm. Das sind 2 Kästchen nach unten.'},
+    up:{force:15,perCm:5,direction:'up',squares:6,block:[180,160],instruction:'E: Zeichne an der Oberseite des Klotzes 15 N nach oben. Maßstab: 1 cm = 5 N.',solution:'15 N ÷ 5 N/cm = 3 cm. Das sind 6 Kästchen nach oben.'}
   };
-  let drawCase='one',drawPoint=null,drawing=false;
+  let drawCase='one',drawPoint=null,drawing=false,drawSolutionOpened=false;
   const drawStart={x:200,y:160};
   function drawRender(){
     $('drawArrow').setAttribute('d',drawPoint?`M${drawStart.x} ${drawStart.y}L${drawPoint.x} ${drawPoint.y}`:'');
@@ -194,15 +259,15 @@
   }
   function drawSetCase(id){
     const c=drawCases[id];if(!c)return;
-    drawCase=id;drawPoint=null;drawing=false;
+    drawCase=id;drawPoint=null;drawing=false;drawSolutionOpened=false;
     $('drawInstruction').textContent=c.instruction;
     $('drawSolutionText').textContent=c.solution;
     $('drawSolution').open=false;
     $('drawFeedback').textContent='';$('drawFeedback').className='feedback';
-    $('drawBlock').setAttribute('x',id==='one'?'140':'180');
-    $('drawBlock').setAttribute('y',id==='one'?'140':'160');
-    $('drawBlockText').setAttribute('x',id==='one'?'150':'190');
-    $('drawBlockText').setAttribute('y',id==='one'?'166':'186');
+    $('drawBlock').setAttribute('x',c.block[0]);
+    $('drawBlock').setAttribute('y',c.block[1]);
+    $('drawBlockText').setAttribute('x',c.block[0]+10);
+    $('drawBlockText').setAttribute('y',c.block[1]+26);
     document.querySelectorAll('[data-draw-case]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.drawCase===id)));
     drawRender();
   }
@@ -231,22 +296,24 @@
     const p=drawPoint||drawStart;drawSnap({x:p.x+steps[e.key][0],y:p.y+steps[e.key][1]});
   });
   $('drawReset').addEventListener('click',()=>{drawPoint=null;drawRender();$('drawFeedback').textContent='Pfeil gelöscht. Beginne wieder am schwarzen Punkt.';$('drawFeedback').className='feedback info'});
-  $('drawCheck').addEventListener('click',()=>{
+  $('drawCheck').addEventListener('click',async()=>{
     const fb=$('drawFeedback'),c=drawCases[drawCase];
     if(!drawPoint||Math.hypot(drawPoint.x-drawStart.x,drawPoint.y-drawStart.y)<1){fb.className='feedback no';fb.textContent='Zeichne zuerst einen Pfeil vom schwarzen Punkt aus.';return}
     const dx=(drawPoint.x-drawStart.x)/20,dy=(drawPoint.y-drawStart.y)/20;
-    const direction=c.direction==='right'?dx>0&&dy===0:dy<0&&dx===0;
-    const squares=c.direction==='right'?Math.abs(dx):Math.abs(dy);
-    if(!direction){fb.className='feedback no';fb.textContent=c.direction==='right'?'Die Richtung stimmt noch nicht: Zeichne waagerecht nach rechts.':'Die Richtung stimmt noch nicht: Zeichne senkrecht nach oben.';return}
+    const direction=c.direction==='right'?dx>0&&dy===0:c.direction==='left'?dx<0&&dy===0:c.direction==='up'?dy<0&&dx===0:dy>0&&dx===0;
+    const squares=c.direction==='right'||c.direction==='left'?Math.abs(dx):Math.abs(dy);
+    if(!direction){fb.className='feedback no';fb.textContent='Die Richtung stimmt noch nicht: Zeichne vom schwarzen Punkt aus '+({right:'nach rechts',left:'nach links',up:'nach oben',down:'nach unten'}[c.direction])+'.';return}
     if(squares!==c.squares){fb.className='feedback no';fb.textContent=`Die Richtung stimmt. Dein Pfeil ist ${squares} Kästchen lang. Rechne zuerst Newton in Zentimeter und dann Zentimeter in Kästchen um.`;return}
     fb.className='feedback ok';fb.textContent=`Richtig! ${c.force} N entsprechen ${c.squares/2} cm und damit ${c.squares} Kästchen. Der Pfeil beginnt am markierten Angriffspunkt.`;
+    if(!drawSolutionOpened){const result=await window.kraefteAward?.('draw-'+drawCase,{x:drawPoint.x,y:drawPoint.y});if(result?.message)fb.textContent+=' '+result.message}
   });
+  $('drawSolution').addEventListener('toggle',event=>{if(event.target.open){drawSolutionOpened=true;window.kraefteReveal?.('draw-'+drawCase)}});
   document.querySelectorAll('[data-draw-case]').forEach(b=>b.addEventListener('click',()=>drawSetCase(b.dataset.drawCase)));
   drawSetCase('one');
 
   let gapSolutionOpened=false;
-  $('gapSolution').addEventListener('toggle',e=>{if(e.target.open)gapSolutionOpened=true});
-  $('gapCheck').addEventListener('click',()=>{
+  $('gapSolution').addEventListener('toggle',e=>{if(e.target.open){gapSolutionOpened=true;window.kraefteReveal?.('kraftwissen-luecken')}});
+  $('gapCheck').addEventListener('click',async()=>{
     const gaps=[...document.querySelectorAll('[data-gap]')];
     const clean=s=>s.trim().toLocaleLowerCase('de-DE').replace(/\s+/g,' ');
     const wrong=gaps.map((field,i)=>{
@@ -259,7 +326,7 @@
     const fb=$('gapFeedback');
     if(wrong.length){fb.className='feedback no';fb.textContent=`Prüfe noch die Lücken ${wrong.join(', ')}. Nutze den Infotext und die Wortbank.`;return}
     fb.className='feedback ok';fb.textContent='Alle Lücken stimmen.';
-    if(!gapSolutionOpened&&window.kraefteAward?.('kraftwissen-luecken',10))fb.textContent+=' +10 Übungs-XP';
+    if(!gapSolutionOpened){const result=await window.kraefteAward?.('kraftwissen-luecken',{gaps:gaps.map(field=>field.value)});if(result?.message)fb.textContent+=' '+result.message}
   });
 
   const profileIds=['newtonName','newtonYears','newtonJobs','newtonFindings','newtonApple'];
@@ -301,16 +368,13 @@
 
   const screenshotRevealed=new Set();
   for(const id of [1,3,4,5,6,7,9]){
-    $("sq"+id).querySelector('details').addEventListener('toggle',e=>{if(e.target.open)screenshotRevealed.add(id)});
+    $("sq"+id).querySelector('details').addEventListener('toggle',e=>{if(e.target.open){screenshotRevealed.add(id);window.kraefteReveal?.('screenshot-q'+id)}});
   }
-  function screenshotFeedback(id,good,message){
+  async function screenshotFeedback(id,good,message,answer){
     const fb=$("sq"+id).querySelector('.feedback');
     fb.className='feedback '+(good?'ok':'no');fb.textContent=message;
-    if(good&&!screenshotRevealed.has(id)&&window.kraefteAward?.('screenshot-q'+id,10))fb.textContent+=' +10 Übungs-XP';
+    if(good&&!screenshotRevealed.has(id)){const result=await window.kraefteAward?.('screenshot-q'+id,answer);if(result?.message)fb.textContent+=' '+result.message}
   }
-  document.querySelectorAll('[data-force-choice]').forEach(button=>button.addEventListener('click',()=>{
-    button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
-  }));
   document.querySelectorAll('[data-sq-check]').forEach(button=>button.addEventListener('click',()=>{
     const id=Number(button.dataset.sqCheck);
     if(id===1){
@@ -326,31 +390,31 @@
     if(id===3){
       const parts=[[$('sq3a').value,'Wechselwirkung'],[$('sq3b').value,'zwei Körper'],[$('sq3c').value,'Wirkung']];
       const good=parts[0][0]==='wechselwirkung'&&parts[1][0]==='zwei'&&parts[2][0]==='wirkung';
-      screenshotFeedback(3,good,good?'Der Satz ist fachlich richtig.':'Prüfe, ob Kräfte zwischen Körpern wirken und was sie verändern können.');return;
+      screenshotFeedback(3,good,good?'Der Satz ist fachlich richtig.':'Prüfe, ob Kräfte zwischen Körpern wirken und was sie verändern können.',{a:$('sq3a').value,b:$('sq3b').value,c:$('sq3c').value});return;
     }
     if(id===4){
       const good=$('sq4name').value.trim().toLocaleLowerCase('de-DE')==='newton'&&$('sq4symbol').value.trim()==='N';
-      screenshotFeedback(4,good,good?'Name und Einheitenzeichen stimmen.':'Prüfe den Namen der Einheit und das große Einheitenzeichen.');return;
+      screenshotFeedback(4,good,good?'Name und Einheitenzeichen stimmen.':'Prüfe den Namen der Einheit und das große Einheitenzeichen.',{name:$('sq4name').value,symbol:$('sq4symbol').value});return;
     }
     if(id===5){
-      const selected=[...document.querySelectorAll('[data-force-choice]')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.forceChoice).sort();
+      const selected=[...document.querySelectorAll('[data-force-choice]')].filter(box=>box.checked).map(box=>box.dataset.forceChoice).sort();
       const expected=['gewicht','reibung','auftrieb','feder','magnet'].sort();
       const good=selected.length===expected.length&&selected.every((x,i)=>x===expected[i]);
-      screenshotFeedback(5,good,good?'Alle fünf Kraftarten sind richtig markiert.':`Du hast ${selected.length} von fünf gesuchten Beispielen markiert. Prüfe, ob Masse oder Tempo selbst Kräfte sind.`);return;
+      screenshotFeedback(5,good,good?'Alle fünf Kraftarten sind richtig markiert.':`Du hast ${selected.length} von fünf gesuchten Beispielen markiert. Prüfe, ob Masse oder Tempo selbst Kräfte sind.`,{selected});return;
     }
     if(id===6){
       const wrong=[['sq6a','Ball','tempo'],['sq6b','Fahrrad','richtung'],['sq6c','Knete','form']].filter(([field,,answer])=>$(field).value!==answer).map(([,label])=>label);
-      screenshotFeedback(6,!wrong.length,wrong.length?'Prüfe die Wirkung bei: '+wrong.join(', ')+'.':'Alle drei Wirkungen sind richtig zugeordnet.');return;
+      screenshotFeedback(6,!wrong.length,wrong.length?'Prüfe die Wirkung bei: '+wrong.join(', ')+'.':'Alle drei Wirkungen sind richtig zugeordnet.',{a:$('sq6a').value,b:$('sq6b').value,c:$('sq6c').value});return;
     }
     if(id===7){
       const good=$('sq7pair').value==='wand'&&$('sq7amount').value==='gleich'&&$('sq7body').value==='verschiedene';
-      screenshotFeedback(7,good,good?'Das ist ein Wechselwirkungspaar: gleiche Stärke, entgegengesetzte Richtung, verschiedene Körper.':'Prüfe besonders, auf welche Körper die beiden Kräfte wirken. Kräftegleichgewicht und Wechselwirkung sind verschieden.');
+      screenshotFeedback(7,good,good?'Das ist ein Wechselwirkungspaar: gleiche Stärke, entgegengesetzte Richtung, verschiedene Körper.':'Prüfe besonders, auf welche Körper die beiden Kräfte wirken. Kräftegleichgewicht und Wechselwirkung sind verschieden.',{pair:$('sq7pair').value,amount:$('sq7amount').value,body:$('sq7body').value});
       return;
     }
     if(id===9){
       const raw=$('sq9answer').value.trim().replace(',','.'),value=raw===''?NaN:Number(raw);
-      const formula=$('sq9formula').value==='right',number=Number.isFinite(value)&&Math.abs(value-4)<.01;
-      screenshotFeedback(9,formula&&number,formula&&number?'Formel und Ergebnis stimmen: 4 N.':!formula?'Stelle F · Δt = m · Δv zuerst nach F um.':'Die Formel stimmt. Prüfe deinen Zahlenwert in Newton.');
+      const formula=document.querySelector('input[name="sq9formula"]:checked')?.value==='right',number=Number.isFinite(value)&&Math.abs(value-4)<.01;
+      screenshotFeedback(9,formula&&number,formula&&number?'Formel und Ergebnis stimmen: 4 N.':!formula?'Stelle F · Δt = m · Δv zuerst nach F um.':'Die Formel stimmt. Prüfe deinen Zahlenwert in Newton.',{formula:document.querySelector('input[name="sq9formula"]:checked')?.value,number:$('sq9answer').value});
     }
   }));
 })();
